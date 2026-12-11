@@ -2,6 +2,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { DesktopUpdater } from '@/components/DesktopUpdater';
+import { ShareDialog } from '@/components/ShareDialog';
 import { WelcomeScreen } from '@/components/WelcomeScreen';
 import { NewDownloadDialog } from '@/components/downloads/NewDownloadDialog';
 import { Background } from '@/components/layout/Background';
@@ -409,6 +410,7 @@ export function App() {
       </div>
 
       <DesktopUpdater />
+      <ShareDialog />
     </div>
   );
 }

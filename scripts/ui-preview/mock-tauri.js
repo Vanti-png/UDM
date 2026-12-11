@@ -1427,7 +1427,9 @@
     // Opening, showing and sharing a finished file; see `files` above.
     open_file: ({ path }) => fileAnswer(path),
     reveal_file: ({ path }) => fileAnswer(path),
-    share_file: ({ path }) => fileAnswer(path),
+    check_shareable: ({ path }) => fileAnswer(path),
+    copy_file: ({ path }) => fileAnswer(path),
+    share_to: ({ path }) => fileAnswer(path),
     open_log_dir: () => null,
 
     check_app_update: () => (params.has('update') ? update : null),
