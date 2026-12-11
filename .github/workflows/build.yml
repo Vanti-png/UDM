@@ -1,9 +1,8 @@
 name: Build
 
 on:
-  # Not on later commits to the pull request; run it by hand for those.
   pull_request:
-    types: [opened, reopened, ready_for_review]
+    types: [opened, synchronize, reopened, ready_for_review]
   workflow_dispatch:
   # release.yml publishes exactly what this builds.
   workflow_call:
@@ -69,9 +68,59 @@ jobs:
           cp src-tauri/target/release/bundle/msi/*_x64_en-US.msi release-files/UniversalDownloader_x64.msi
           cp extension-full.zip release-files/UniversalDownloadManager-chromium.zip
 
-      - uses: actions/upload-artifact@v7
+      # release.yml downloads this one.
+      - if: github.event_name != 'pull_request'
+        uses: actions/upload-artifact@v7
         with:
           name: release-files
           path: release-files/
           if-no-files-found: error
           retention-days: 14
+
+      # On pull requests each file is uploaded unzipped, so its link in the
+      # summary downloads the installer itself.
+      - id: nsis
+        if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v7
+        with:
+          path: release-files/UniversalDownloader_x64-setup.exe
+          archive: false
+          retention-days: 7
+
+      - id: msi
+        if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v7
+        with:
+          path: release-files/UniversalDownloader_x64.msi
+          archive: false
+          retention-days: 7
+
+      - id: chromium
+        if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v7
+        with:
+          path: release-files/UniversalDownloadManager-chromium.zip
+          archive: false
+          retention-days: 7
+
+      - name: Summary
+        if: github.event_name == 'pull_request'
+        shell: bash
+        env:
+          NSIS_URL: ${{ steps.nsis.outputs.artifact-url }}
+          MSI_URL: ${{ steps.msi.outputs.artifact-url }}
+          CHROMIUM_URL: ${{ steps.chromium.outputs.artifact-url }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          size() { echo "$(( $(stat -c %s "release-files/$1") / 1048576 )) MB"; }
+          {
+            echo "## Build of ${SHA:0:7}"
+            echo
+            echo "| File | Size |"
+            echo "|---|---|"
+            echo "| [UniversalDownloader_x64-setup.exe]($NSIS_URL) | $(size UniversalDownloader_x64-setup.exe) |"
+            echo "| [UniversalDownloader_x64.msi]($MSI_URL) | $(size UniversalDownloader_x64.msi) |"
+            echo "| [UniversalDownloadManager-chromium.zip]($CHROMIUM_URL) | $(size UniversalDownloadManager-chromium.zip) |"
+            echo
+            echo "Kept for 7 days. Downloading needs a GitHub sign-in."
+          } >> "$GITHUB_STEP_SUMMARY"
