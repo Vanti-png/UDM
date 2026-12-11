@@ -38,10 +38,13 @@ extension-firefox*.zip
 extension-full.zip
 
 # LLM Files
+settings.local.json
 .claude
 .gemini
 .cursor
 .codex
 CLAUDE.md
+CLAUDE.local.md
 GEMINI.md
+GEMINI.local.md
 HANDOFF.md
