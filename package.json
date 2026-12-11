@@ -29,6 +29,7 @@
     "motion": "^13.2.0",
     "react": "^19.2.8",
     "react-dom": "^19.2.8",
+    "simple-icons": "^16.40.0",
     "zustand": "^5.0.15"
   },
   "devDependencies": {

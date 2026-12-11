@@ -28,9 +28,6 @@ use tauri::AppHandle;
 
 use crate::error::{AppError, AppResult};
 
-#[cfg(windows)]
-mod windows_share;
-
 /// Every kind of file this app writes: the containers a download, a conversion
 /// or an export ends in, and the pictures a gallery saves. A download keeps the
 /// extension yt-dlp reported for its stream, so the list is generous. Nothing
@@ -158,20 +155,81 @@ pub async fn reveal(app: AppHandle, raw: String) -> AppResult<()> {
     .await
 }
 
-/// Hand a finished file to another app through the system's share sheet.
+/// Whether a finished file may be shared.
+pub async fn check_shareable(raw: String) -> AppResult<()> {
+    on_worker(move || handable(&raw).map(drop)).await
+}
+
+/// Put a finished file on the clipboard, as copying it in Explorer would.
 /// Held to the same list as opening: the database or the browser link's
 /// session file must not be one press on the page away from another app.
-pub async fn share(app: AppHandle, raw: String) -> AppResult<()> {
-    let file = on_worker(move || handable(&raw)).await?;
-    #[cfg(windows)]
-    {
-        windows_share::show(&app, file).await
+pub async fn copy(raw: String) -> AppResult<()> {
+    on_worker(move || put_on_clipboard(&handable(&raw)?)).await
+}
+
+/// Keep in sync with `ShareTarget` in `src/services/ipc.ts`.
+#[derive(Clone, Copy, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ShareTarget {
+    Whatsapp,
+    Telegram,
+    Discord,
+}
+
+impl ShareTarget {
+    fn addresses(self) -> (&'static str, &'static str) {
+        match self {
+            Self::Whatsapp => ("whatsapp", "https://web.whatsapp.com/"),
+            Self::Telegram => ("tg", "https://web.telegram.org/"),
+            Self::Discord => ("discord", "https://discord.com/app"),
+        }
     }
-    #[cfg(not(windows))]
-    {
-        let _ = (app, file);
-        Err(AppError::Other("sharing is not available on this system".into()))
-    }
+}
+
+/// Copy a finished file and bring up the app it is meant for. None of these
+/// takes a file from outside, so the user pastes it into a chat.
+pub async fn share_to(raw: String, target: ShareTarget) -> AppResult<()> {
+    on_worker(move || {
+        put_on_clipboard(&handable(&raw)?)?;
+        let (scheme, web) = target.addresses();
+        let address = if registered(scheme) {
+            format!("{scheme}://")
+        } else {
+            web.to_string()
+        };
+        #[cfg(windows)]
+        let _com = Com::sta();
+        settle(
+            tauri_plugin_opener::open_url(address, None::<&str>),
+            "the app could not be opened",
+        )
+    })
+    .await
+}
+
+#[cfg(windows)]
+fn put_on_clipboard(file: &Path) -> AppResult<()> {
+    arboard::Clipboard::new()
+        .and_then(|mut clipboard| clipboard.set().file_list(&[file]))
+        .map_err(|err| AppError::Other(format!("the file could not be copied: {err}")))
+}
+
+#[cfg(not(windows))]
+fn put_on_clipboard(_: &Path) -> AppResult<()> {
+    Err(AppError::Other("copying files is not available on this system".into()))
+}
+
+#[cfg(windows)]
+fn registered(scheme: &str) -> bool {
+    winreg::RegKey::predef(winreg::enums::HKEY_CLASSES_ROOT)
+        .open_subkey(scheme)
+        .and_then(|key| key.get_raw_value("URL Protocol"))
+        .is_ok()
+}
+
+#[cfg(not(windows))]
+fn registered(_: &str) -> bool {
+    false
 }
 
 /// The logs folder, for a support request. It takes no path, so it cannot be
