@@ -1,0 +1,76 @@
+name: Build
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  # release.yml publishes exactly what this builds.
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install Rust
+        run: |
+          rustup toolchain install stable --profile minimal --component clippy
+          rustup default stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - run: npm ci
+
+      # Before the Rust steps: Tauri's macros need dist/ to exist.
+      - name: Type-check and build the front end
+        run: npm run build
+
+      - name: Front-end tests
+        run: npm run test:web
+
+      - name: Extension tests
+        run: node --test scripts/extension/
+
+      - name: Clippy
+        run: npm run lint:rust
+
+      - name: Rust tests
+        run: npm run test:rust
+
+      - name: Build the installers
+        run: npm run app:build
+
+      - name: Pack the Chromium extension
+        run: node scripts/pack-extension.mjs --full
+
+      # The updater looks for exactly these installer names.
+      - name: Collect the release files
+        shell: bash
+        run: |
+          mkdir release-files
+          cp src-tauri/target/release/bundle/nsis/*_x64-setup.exe release-files/UniversalDownloader_x64-setup.exe
+          cp src-tauri/target/release/bundle/msi/*_x64_en-US.msi release-files/UniversalDownloader_x64.msi
+          cp extension-full.zip release-files/UniversalDownloadManager-chromium.zip
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-files
+          path: release-files/
+          if-no-files-found: error
+          retention-days: 14
