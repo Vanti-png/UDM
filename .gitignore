@@ -36,3 +36,12 @@ extension-upload.zip
 /scripts/UniversalDownloadManager-chromium.zip
 extension-firefox*.zip
 extension-full.zip
+
+# LLM Files
+.claude
+.gemini
+.cursor
+.codex
+CLAUDE.md
+GEMINI.md
+HANDOFF.md
