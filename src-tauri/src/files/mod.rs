@@ -6,8 +6,9 @@
 //! through would let the page start any program on the disk, since the shell
 //! "opens" a program by running it. So a file is checked here first: that it is
 //! named by a full path, that it is still there (which has a code of its own,
-//! `fileMissing`), and, before it is opened or shared, that it is a kind of file
-//! this app writes. Only then is it handed to the system.
+//! `fileMissing`), and, before it is opened, that it is a kind of file this app
+//! writes. Only then is it handed to the system. Sharing only copies the file,
+//! so any kind may be shared, except the app's own data.
 //!
 //! Why a list of kinds rather than "only the paths the app recorded": those
 //! live in four places (the queue, the history, the conversions held in memory
@@ -110,6 +111,28 @@ fn handable(raw: &str) -> AppResult<PathBuf> {
     Ok(file)
 }
 
+/// For sharing: any kind of file, since a copy runs nothing, but never one of
+/// the app's own (the database, the browser link's session).
+fn shareable(raw: &str) -> AppResult<PathBuf> {
+    let file = checked_file(raw)?;
+    if inside(&file, crate::paths::root()?) {
+        return Err(AppError::Other(format!(
+            "{} belongs to the app and is not shared",
+            file.display()
+        )));
+    }
+    Ok(file)
+}
+
+/// Compared after resolving links and short names, which would otherwise let
+/// another spelling of the folder through. Unresolvable counts as inside.
+fn inside(file: &Path, dir: &Path) -> bool {
+    match (std::fs::canonicalize(file), std::fs::canonicalize(dir)) {
+        (Ok(file), Ok(dir)) => file.starts_with(dir),
+        _ => true,
+    }
+}
+
 /// Runs on a thread that may wait. A network drive that has gone away can
 /// keep `metadata` waiting for the network's timeout, and ShellExecute can
 /// stall on one, and neither may hold an async worker while it does.
@@ -157,14 +180,12 @@ pub async fn reveal(app: AppHandle, raw: String) -> AppResult<()> {
 
 /// Whether a finished file may be shared.
 pub async fn check_shareable(raw: String) -> AppResult<()> {
-    on_worker(move || handable(&raw).map(drop)).await
+    on_worker(move || shareable(&raw).map(drop)).await
 }
 
 /// Put a finished file on the clipboard, as copying it in Explorer would.
-/// Held to the same list as opening: the database or the browser link's
-/// session file must not be one press on the page away from another app.
 pub async fn copy(raw: String) -> AppResult<()> {
-    on_worker(move || put_on_clipboard(&handable(&raw)?)).await
+    on_worker(move || put_on_clipboard(&shareable(&raw)?)).await
 }
 
 /// Keep in sync with `ShareTarget` in `src/services/ipc.ts`.
@@ -190,7 +211,7 @@ impl ShareTarget {
 /// takes a file from outside, so the user pastes it into a chat.
 pub async fn share_to(raw: String, target: ShareTarget) -> AppResult<()> {
     on_worker(move || {
-        put_on_clipboard(&handable(&raw)?)?;
+        put_on_clipboard(&shareable(&raw)?)?;
         let (scheme, web) = target.addresses();
         let address = if registered(scheme) {
             format!("{scheme}://")
@@ -403,6 +424,35 @@ mod tests {
             let err = openable(Path::new(name)).unwrap_err();
             assert_ne!(err.code(), "fileMissing", "{name}");
         }
+    }
+
+    #[test]
+    fn any_kind_of_file_may_be_shared() {
+        let dir = scratch("share-any");
+        for name in ["setup.exe", "archive.zip", "notes.pdf", "noext"] {
+            std::fs::write(dir.join(name), b"x").unwrap();
+            assert!(shareable(&text(&dir.join(name))).is_ok(), "{name}");
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_file_in_the_apps_folder_is_inside_it_however_it_is_spelled() {
+        let dir = scratch("share-inside");
+        let data = dir.join("data");
+        std::fs::create_dir_all(&data).unwrap();
+        std::fs::write(data.join("library.db"), b"x").unwrap();
+        assert!(inside(&data.join("library.db"), &data));
+        assert!(inside(&dir.join("data").join("..").join("data").join("library.db"), &data));
+        assert!(!inside(&dir.join("data"), &data.join("library.db")));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_apps_own_folder_is_not_shared() {
+        let root = crate::paths::root().unwrap();
+        let err = shareable(&root.join("library.db").to_string_lossy()).unwrap_err();
+        assert_ne!(err.code(), "fileMissing");
     }
 
     #[test]
