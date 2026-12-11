@@ -1,0 +1,84 @@
+name: Sign Firefox extension
+
+# Raise `version` in extension/manifest.json, merge it to main, then run this by
+# hand. Mozilla signs each version only once.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+# Shared with release.yml: both upload to the `latest` release.
+concurrency:
+  group: latest-release
+
+jobs:
+  sign:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - name: Check the version is new
+        id: version
+        run: |
+          version=$(jq -r .version extension/manifest.json)
+          published=$(jq -r '.addons[].updates[].version' updates/firefox.json)
+          if [ "$version" = "$published" ]; then
+            echo "::error::$version is already published. Raise the version in extension/manifest.json first."
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Extension tests
+        run: node --test scripts/extension/
+
+      - name: Pack
+        run: |
+          node scripts/pack-extension.mjs --firefox
+          unzip -q "extension-firefox-${{ steps.version.outputs.version }}.zip" -d firefox-source
+
+      - name: Sign on addons.mozilla.org
+        env:
+          WEB_EXT_API_KEY: ${{ secrets.AMO_JWT_ISSUER }}
+          WEB_EXT_API_SECRET: ${{ secrets.AMO_JWT_SECRET }}
+        run: |
+          npx --yes web-ext@10.10.0 sign \
+            --channel=unlisted \
+            --source-dir=firefox-source \
+            --artifacts-dir=signed
+
+      # Kept in case a later step fails: this version cannot be signed again.
+      - uses: actions/upload-artifact@v7
+        with:
+          name: firefox-xpi-${{ steps.version.outputs.version }}
+          path: signed/*.xpi
+          if-no-files-found: error
+
+      - name: Check the signed file and write the update manifest
+        run: node scripts/publish-firefox.mjs signed/*.xpi
+
+      # Upload first, so Firefox is never pointed at a file that is not there.
+      - name: Upload to the latest release
+        run: |
+          gh release upload latest \
+            scripts/UniversalDownloadManager-firefox.xpi \
+            "scripts/udm-connector-${{ steps.version.outputs.version }}.xpi" \
+            --clobber
+
+      - name: Commit the update manifest
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add updates/firefox.json
+          git commit -m "Firefox extension ${{ steps.version.outputs.version }}"
+          git pull --rebase
+          git push

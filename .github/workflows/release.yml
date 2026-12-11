@@ -1,0 +1,46 @@
+name: Release
+
+# Run by hand from main: every installed copy updates itself to what this
+# publishes.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Shared with firefox-sign.yml: both upload to the `latest` release.
+concurrency:
+  group: latest-release
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/build.yml
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: release-files
+          path: release-files
+
+      # The tag moves only after the files are up, and to exactly the commit
+      # they were built from: an installed copy compares its own build commit
+      # with the tag's.
+      - name: Publish to the latest release
+        run: |
+          if gh release view latest > /dev/null 2>&1; then
+            gh release upload latest release-files/* --clobber
+            gh api --method PATCH "repos/$GH_REPO/git/refs/tags/latest" \
+              -f sha="$GITHUB_SHA" -F force=true
+          else
+            gh release create latest release-files/* \
+              --target "$GITHUB_SHA" --title latest --notes "Latest build."
+          fi
