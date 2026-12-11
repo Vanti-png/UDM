@@ -1,9 +1,10 @@
 name: Build
 
 on:
+  # Not on later commits to the pull request; run it by hand for those.
   pull_request:
-  push:
-    branches: [main]
+    types: [opened, reopened, ready_for_review]
+  workflow_dispatch:
   # release.yml publishes exactly what this builds.
   workflow_call:
 

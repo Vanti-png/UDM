@@ -391,7 +391,9 @@ npx tauri icon src-tauri/icons/app-icon.json -o src-tauri/icons
 python scripts/generate_licenses.py   # third-party licence list for About
 ```
 
-The mark is a six-blade aperture and nothing else. It is the same shape in
+The mark is an aperture with its top blade taken out: five blades in #FF4000,
+whose seams are R/10 wide and tangent to a circle of R/3, and a channel down
+the middle as wide as the vertical seams' outer lines. It is the same shape in
 three hands -- `scripts/generate_icon.py`, `src/components/layout/Logo.tsx` and
 `extension/make-icons.mjs` -- which have to be changed together.
 

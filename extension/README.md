@@ -111,8 +111,8 @@ names, and that every sign-in cookie it names is one the app's log masks.
    this `extension` directory.
 5. The welcome tab opens by itself. Play a video and open the popup.
 
-The toolbar icons are the application's own six-blade aperture, drawn from the
-same proportions as `scripts/generate_icon.py`. `node extension/make-icons.mjs`
+The toolbar icons are the application's own five-blade aperture, drawn from the
+same geometry as `scripts/generate_icon.py`. `node extension/make-icons.mjs`
 regenerates `icons/` when the mark changes; `welcome.html` carries the same
 shape inline and has to be changed with it.
 

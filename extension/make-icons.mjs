@@ -1,12 +1,7 @@
 // The extension's toolbar icons.
 //
-// The application's own mark, not a relative of it: a six-blade aperture on
-// nothing, in the same proportions scripts/generate_icon.py draws it in. It
-// used to be a hexagon outline with a dot inside, which said "linked" but said
-// it in a shape the product does not use anywhere else, so a user looking at
-// the toolbar had no way to tell which program the button belonged to. Nothing
-// here imitates a browser's or a video site's branding, which is a thing store
-// review does look for in an extension that asks to read cookies.
+// The application's mark, in the same geometry as scripts/generate_icon.py;
+// keep the two in sync.
 //
 // The PNG encoder is here rather than from a package because the repository has
 // no image library on the JavaScript side and four small icons are not worth
@@ -22,84 +17,53 @@ import { fileURLToPath } from 'node:url';
 const outDir = join(dirname(fileURLToPath(import.meta.url)), 'icons');
 const SIZES = [16, 32, 48, 128];
 
-// Supersampled and box-filtered afterwards; a disc and six diagonal seams drawn
+// Supersampled and box-filtered afterwards; a disc and its diagonal seams drawn
 // by testing pixel centres have visibly ragged edges at 16px otherwise. Eight
 // rather than four because the seams are the whole point of the mark and a
 // coarse grid quantises their width into a stair.
 const SAMPLES = 8;
 
-const BLADES = 6;
-// All three as fractions of the disc's diameter, matching generate_icon.py.
+// The disc's share of the square, matching generate_icon.py.
 const MARK_FILL = 0.92;
-const INNER_R = 0.335;
-const SEAM_W = 0.085;
+// Seam band edges, as fractions of the disc's radius: R/10 wide, centred on R/3.
+const SEAM_IN = 1 / 3 - 1 / 20;
+const SEAM_OUT = 1 / 3 + 1 / 20;
 
-const ACCENT_A = [0xff, 0x7a, 0x3d];
-const ACCENT_B = [0xff, 0x90, 0x59];
+const COLOR = [0xff, 0x40, 0x00];
 
-// Flat blade facing up, the same rotation the application icon uses.
-const ROTATION = -Math.PI / 2;
+const COS30 = Math.sqrt(3) / 2;
 
-// Inside a regular polygon: on the inner side of all of its edges at once.
-function insidePolygon(x, y, centre, radius, sides, rotation) {
-  const apothem = radius * Math.cos(Math.PI / sides);
-  for (let i = 0; i < sides; i += 1) {
-    const angle = rotation + Math.PI / sides + (i * 2 * Math.PI) / sides;
-    if ((x - centre) * Math.cos(angle) + (y - centre) * Math.sin(angle) > apothem) {
-      return false;
-    }
-  }
-  return true;
+// Distance along each seam's normal, keyed by its angle; y grows downwards.
+const along = {
+  0: (x, y) => x,
+  60: (x, y) => 0.5 * x + COS30 * y,
+  120: (x, y) => -0.5 * x + COS30 * y,
+  180: (x, y) => -x,
+  300: (x, y) => 0.5 * x - COS30 * y,
+};
+
+// A blade is the disc beyond one seam and short of the next. The top-right
+// blade's left side is the channel |x| < SEAM_OUT that replaces the top blade.
+function onBlade(x, y) {
+  const [d0, d60, d120, d180, d300] = [0, 60, 120, 180, 300].map((a) => along[a](x, y));
+  return (
+    (d60 >= SEAM_OUT && d0 <= SEAM_IN) || // bottom
+    (d0 >= SEAM_OUT && d300 <= SEAM_IN) || // right
+    (d300 >= SEAM_OUT && d0 >= SEAM_OUT) || // top right
+    (d180 >= SEAM_OUT && d120 <= SEAM_IN) || // top left
+    (d120 >= SEAM_OUT && d60 <= SEAM_IN) // left
+  );
 }
 
-// Built once per size rather than per sub-sample: the vertices and seam
-// directions do not depend on the point being tested, and at 128px with eight
-// samples the point being tested comes round a million times.
 function apertureSampler(size) {
   const centre = size / 2;
-  const diameter = size * MARK_FILL;
-  const outer = diameter / 2;
-  const inner = diameter * INNER_R;
-  const reach = (diameter * SEAM_W) / 2;
+  const radius = (size * MARK_FILL) / 2;
 
-  const vertices = [];
-  for (let i = 0; i < BLADES; i += 1) {
-    const angle = ROTATION + (i * 2 * Math.PI) / BLADES;
-    vertices.push([centre + inner * Math.cos(angle), centre + inner * Math.sin(angle)]);
-  }
-
-  // Each seam leaves an opening vertex along that edge's direction and carries
-  // on past the rim. The tangential rather than radial direction is what gives
-  // an iris its characteristic swirl.
-  const seams = vertices.map(([x0, y0], i) => {
-    const [x1, y1] = vertices[(i + 1) % BLADES];
-    const length = Math.hypot(x1 - x0, y1 - y0);
-    return [x0, y0, (x1 - x0) / length, (y1 - y0) / length];
-  });
-
-  return (x, y) => {
-    const dx = x - centre;
-    const dy = y - centre;
-    if (dx * dx + dy * dy > outer * outer) return null;
-    if (insidePolygon(x, y, centre, inner, BLADES, ROTATION)) return null;
-
-    for (const [x0, y0, ux, uy] of seams) {
-      const px = x - x0;
-      const py = y - y0;
-      const along = px * ux + py * uy;
-      // Behind the vertex the distance is measured to the vertex itself, which
-      // rounds the seam off at its inner end so a blade does not finish in a
-      // spike the way a squared-off cut would leave it.
-      const across = along < 0 ? Math.hypot(px, py) : Math.abs(px * uy - py * ux);
-      if (across <= reach) return null;
-    }
-
-    const t = (x / size) * 0.65 + (y / size) * 0.35;
-    return [
-      ACCENT_A[0] + (ACCENT_B[0] - ACCENT_A[0]) * t,
-      ACCENT_A[1] + (ACCENT_B[1] - ACCENT_A[1]) * t,
-      ACCENT_A[2] + (ACCENT_B[2] - ACCENT_A[2]) * t,
-    ];
+  return (px, py) => {
+    const x = (px - centre) / radius;
+    const y = (py - centre) / radius;
+    if (x * x + y * y > 1) return null;
+    return onBlade(x, y) ? COLOR : null;
   };
 }
 

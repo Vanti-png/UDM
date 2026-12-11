@@ -1,50 +1,28 @@
 /**
- * The application mark: a six-blade aperture.
+ * The application mark: an aperture with its top blade removed.
  *
- * Same geometry as the generated app icon (`scripts/generate_icon.py`), drawn
- * here as vectors so it stays crisp at any size and follows the theme. The two
- * are one shape written twice, so a change to either has to be made to both:
- * the opening's radius is 13.4 of the disc's 20, and the seams are 3.4 wide.
+ * On a disc of radius R, seams are R/10 wide and centred on lines tangent to a
+ * circle of R/3; the channel is |x| < 23R/60. Coordinates are for R = 20 about
+ * (24, 24). Keep in sync with scripts/generate_icon.py, extension/make-icons.mjs
+ * and extension/welcome.html.
  */
-export function Logo({ size = 24, className }: { size?: number; className?: string }) {
-  const gradientId = 'ud-logo-gradient';
+const LOGO_COLOR = '#ff4000';
 
+export function Logo({ size = 24, className }: { size?: number; className?: string }) {
   return (
     <svg
       width={size}
       height={size}
       viewBox="0 0 48 48"
-      fill="none"
+      fill={LOGO_COLOR}
       className={className}
       aria-hidden="true"
     >
-      <defs>
-        <linearGradient id={gradientId} x1="4" y1="4" x2="44" y2="44" gradientUnits="userSpaceOnUse">
-          <stop stopColor="var(--accent)" />
-          <stop offset="1" stopColor="var(--accent-hover)" />
-        </linearGradient>
-        <mask id="ud-logo-mask">
-          <rect width="48" height="48" fill="black" />
-          <circle cx="24" cy="24" r="20" fill="white" />
-          {/* Hexagonal opening. */}
-          <path d="M24 10.6 35.6 17.3 35.6 30.7 24 37.4 12.4 30.7 12.4 17.3Z" fill="black" />
-          {/* Blade seams. Each runs outward from an opening vertex along that
-              edge's direction -- the tangential offset is what reads as an iris
-              rather than a plain segmented ring. The stroke is wide for its
-              radius because the same shape is rasterised down to a 16px title
-              bar icon, where a narrower seam lands under one pixel and fades
-              into a grey wash instead of cutting. */}
-          <g stroke="black" strokeWidth="3.4" strokeLinecap="round">
-            <path d="M24 10.6 50 25.6" />
-            <path d="M35.6 17.3 35.6 47.3" />
-            <path d="M35.6 30.7 9.6 45.7" />
-            <path d="M24 37.4 -2 22.4" />
-            <path d="M12.4 30.7 12.4 0.7" />
-            <path d="M12.4 17.3 38.4 2.3" />
-          </g>
-        </mask>
-      </defs>
-      <circle cx="24" cy="24" r="20" fill={`url(#${gradientId})`} mask="url(#ud-logo-mask)" />
+      <path d="M16.333 26.117V5.528A20 20 0 0 0 4.556 19.317Z" />
+      <path d="M31.667 19.574 43.831 26.597A20 20 0 0 0 31.667 5.528Z" />
+      <path d="M31.667 21.883V42.472A20 20 0 0 0 43.444 28.683Z" />
+      <path d="M29.667 29.581 11.836 39.876A20 20 0 0 0 29.667 43.18Z" />
+      <path d="M22 31.698 4.169 21.403A20 20 0 0 0 10.223 38.498Z" />
     </svg>
   );
 }
