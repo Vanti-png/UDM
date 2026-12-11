@@ -1,20 +1,13 @@
 """
 Universal Download Manager — application icon generator.
 
-Mark concept: a six-blade aperture. It says "capture, from any source" without
-falling back on the download-arrow cliche, stays purely geometric, and still
-resolves into a recognisable silhouette at 16px.
+The mark is an aperture with its top blade removed. On a disc of radius R, the
+seams are R/10 wide and centred on lines tangent to a circle of R/3, at the
+hexagon's six directions; a blade is the disc beyond one seam and short of the
+next. The top blade and its two seams give way to the channel |x| < 23R/60.
 
-The mark is drawn flat on transparency and nothing else. It used to come in a
-second flavour, sunk into a dark rounded-square tile, and that tile is gone:
-the mark now has to carry itself in a Windows title bar at 16px and in the
-notification area at 20px, where there is no tile to hold its shape. That is
-what set the proportions below — seams narrower than a pixel at 16px read as a
-grey wash rather than a cut, which turns the blades back into a plain ring.
-
-The same proportions are written twice more — as vectors in
-src/components/layout/Logo.tsx, and as a pixel test in
-extension/make-icons.mjs. Change one and you have to change all three.
+Keep in sync with src/components/layout/Logo.tsx, extension/welcome.html and
+extension/make-icons.mjs.
 
 Run:  python scripts/generate_icon.py
 Out:  src-tauri/icons/icon-source-flat.png  1024x1024 bare mark, transparent
@@ -31,89 +24,82 @@ SIZE = 1024
 SS = 4  # supersample factor; downsampled with LANCZOS for clean edges
 S = SIZE * SS
 
-ACCENT_A = (255, 122, 61)    # --accent, dark theme
-ACCENT_B = (255, 144, 89)     # --accent-hover, dark theme
+COLOR = (0xFF, 0x40, 0x00)
 
-BLADES = 6
-
-# Both as a fraction of the disc's diameter, so the shape is resolution-free.
-INNER_R = 0.335
-SEAM_W = 0.085
+# Seam band edges, as fractions of the disc's radius.
+SEAM_IN = 1 / 3 - 1 / 20
+SEAM_OUT = 1 / 3 + 1 / 20
 
 # The disc's share of the square it is drawn into. The margin is what keeps the
 # rim off the edge of a title-bar icon, which otherwise looks wedged in.
 MARK_FILL = 0.92
 
+_COS30 = math.sqrt(3) / 2
+# Seam normals by angle; y grows downwards.
+_N = {
+    0: (1.0, 0.0),
+    60: (0.5, _COS30),
+    120: (-0.5, _COS30),
+    180: (-1.0, 0.0),
+    300: (0.5, -_COS30),
+}
 
-def lerp(a, b, t):
-    return tuple(round(a[i] + (b[i] - a[i]) * t) for i in range(3))
+# Two half-planes per blade, (normal, side, offset): side +1 keeps n.p >= offset*R,
+# -1 keeps n.p <= offset*R.
+BLADES = (
+    ((60, 1, SEAM_OUT), (0, -1, SEAM_IN)),
+    ((0, 1, SEAM_OUT), (300, -1, SEAM_IN)),
+    ((300, 1, SEAM_OUT), (0, 1, SEAM_OUT)),  # its other side is the channel
+    ((180, 1, SEAM_OUT), (120, -1, SEAM_IN)),
+    ((120, 1, SEAM_OUT), (60, -1, SEAM_IN)),
+)
 
 
-def diagonal_gradient(size, a, b):
-    n = 96
-    grad = Image.new("RGB", (n, n))
-    px = grad.load()
-    for y in range(n):
-        for x in range(n):
-            t = (x / (n - 1) * 0.65 + y / (n - 1) * 0.35)
-            px[x, y] = lerp(a, b, t)
-    return grad.resize((size, size), Image.Resampling.BICUBIC)
+def blade_polygon(cx, cy, radius, blade, arc_steps=256):
+    (n1, _, o1), (n2, _, o2) = blade
+    u, v = _N[n1], _N[n2]
+    o1, o2 = o1 * radius, o2 * radius
+    det = u[0] * v[1] - u[1] * v[0]
+    px = (o1 * v[1] - u[1] * o2) / det
+    py = (u[0] * o2 - o1 * v[0]) / det
 
-
-def _poly(cx, cy, radius, n, rotation_deg):
-    return [
-        (
-            cx + radius * math.cos(math.radians(rotation_deg + i * 360 / n)),
-            cy + radius * math.sin(math.radians(rotation_deg + i * 360 / n)),
+    def inside(x, y):
+        return x * x + y * y <= radius * radius * (1 + 1e-9) and all(
+            side * (_N[n][0] * x + _N[n][1] * y - off * radius) >= -1e-6
+            for n, side, off in blade
         )
-        for i in range(n)
+
+    def rim_angle(n):
+        tx, ty = -_N[n][1], _N[n][0]
+        if not inside(px + tx * 1e-3 * radius, py + ty * 1e-3 * radius):
+            tx, ty = -tx, -ty
+        b = px * tx + py * ty
+        k = -b + math.sqrt(b * b - (px * px + py * py - radius * radius))
+        return math.atan2(py + k * ty, px + k * tx)
+
+    a1, a2 = rim_angle(n1), rim_angle(n2)
+    span = (a2 - a1) % (2 * math.pi)
+    mid = a1 + span / 2
+    if not inside(0.999 * radius * math.cos(mid), 0.999 * radius * math.sin(mid)):
+        span -= 2 * math.pi
+    rim = [
+        (cx + radius * math.cos(a1 + span * i / arc_steps), cy + radius * math.sin(a1 + span * i / arc_steps))
+        for i in range(arc_steps + 1)
     ]
+    return [(cx + px, cy + py)] + rim
 
 
 def aperture_mask(size: int) -> Image.Image:
-    """Filled disc minus a central polygon opening minus the blade seams."""
-    c = size / 2
-    outer_r = size * 0.5
-    inner_r = size * INNER_R
-    seam_w = size * SEAM_W
-
     mask = Image.new("L", (size, size), 0)
     d = ImageDraw.Draw(mask)
-    d.ellipse((c - outer_r, c - outer_r, c + outer_r, c + outer_r), fill=255)
-
-    rotation = -90  # flat blade facing up
-    opening = _poly(c, c, inner_r, BLADES, rotation)
-    d.polygon(opening, fill=0)
-
-    # Each seam runs from an opening vertex along that edge's direction and out
-    # past the rim. The tangential (rather than radial) direction is what gives
-    # an iris its characteristic swirl.
-    for i in range(BLADES):
-        x0, y0 = opening[i]
-        x1, y1 = opening[(i + 1) % BLADES]
-        dx, dy = x1 - x0, y1 - y0
-        length = math.hypot(dx, dy)
-        ux, uy = dx / length, dy / length
-        nx, ny = -uy * seam_w / 2, ux * seam_w / 2
-        far = size  # comfortably past the rim
-        quad = [
-            (x0 + nx, y0 + ny),
-            (x0 - nx, y0 - ny),
-            (x0 + ux * far - nx, y0 + uy * far - ny),
-            (x0 + ux * far + nx, y0 + uy * far + ny),
-        ]
-        d.polygon(quad, fill=0)
-        # Round off the seam's inner end so blades do not end in a hard spike.
-        r = seam_w / 2
-        d.ellipse((x0 - r, y0 - r, x0 + r, y0 + r), fill=0)
-
+    for blade in BLADES:
+        d.polygon(blade_polygon(size / 2, size / 2, size / 2, blade), fill=255)
     return mask
 
 
 def build_mark(size: int) -> Image.Image:
     layer = Image.new("RGBA", (size, size), (0, 0, 0, 0))
-    paint = diagonal_gradient(size, ACCENT_A, ACCENT_B).convert("RGBA")
-    layer.paste(paint, (0, 0), aperture_mask(size))
+    layer.paste(Image.new("RGBA", (size, size), COLOR + (255,)), (0, 0), aperture_mask(size))
     return layer
 
 
