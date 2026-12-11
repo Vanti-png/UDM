@@ -450,9 +450,13 @@ mod tests {
 
     #[test]
     fn the_apps_own_folder_is_not_shared() {
-        let root = crate::paths::root().unwrap();
-        let err = shareable(&root.join("library.db").to_string_lossy()).unwrap_err();
-        assert_ne!(err.code(), "fileMissing");
+        let own = crate::paths::root()
+            .unwrap()
+            .join(format!("ud-share-test-{}.mp4", std::process::id()));
+        std::fs::write(&own, b"x").unwrap();
+        let refused = shareable(&own.to_string_lossy());
+        let _ = std::fs::remove_file(&own);
+        assert_ne!(refused.unwrap_err().code(), "fileMissing");
     }
 
     #[test]
