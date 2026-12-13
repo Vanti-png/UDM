@@ -44,7 +44,7 @@ vi.mock('@/services/ipc', () => ({
 }));
 
 vi.stubGlobal('document', {
-  documentElement: { lang: 'en', dataset: {}, style: {}, classList: { toggle: () => {} } },
+  documentElement: { lang: 'en', dataset: {}, style: { setProperty: () => {} }, classList: { toggle: () => {}, contains: () => false } },
 });
 
 const { detectSystemLanguage, getLanguage, setLanguage } = await import('@/i18n');

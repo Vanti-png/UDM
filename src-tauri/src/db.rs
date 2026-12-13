@@ -361,6 +361,7 @@ pub fn platform_from_str(value: &str) -> PlatformId {
         "dailymotion" => PlatformId::Dailymotion,
         "soundcloud" => PlatformId::Soundcloud,
         "direct" => PlatformId::Direct,
+        "torrent" => PlatformId::Torrent,
         "web" | "generic" => PlatformId::Generic,
         _ => PlatformId::Unknown,
     }

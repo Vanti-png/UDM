@@ -126,6 +126,7 @@ fn request(url: String, output_dir: &Path, source: Option<SourceContext>) -> Dow
         audio_language: None,
         source,
         file: None,
+        torrent: None,
     }
 }
 

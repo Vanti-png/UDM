@@ -25,16 +25,14 @@ pub enum HotkeyAction {
     PasteUrl,
     Download,
     OpenDownloads,
-    OpenHistory,
     OpenSettings,
 }
 
 impl HotkeyAction {
-    pub const ALL: [HotkeyAction; 5] = [
+    pub const ALL: [HotkeyAction; 4] = [
         Self::PasteUrl,
         Self::Download,
         Self::OpenDownloads,
-        Self::OpenHistory,
         Self::OpenSettings,
     ];
 
@@ -43,7 +41,6 @@ impl HotkeyAction {
             Self::PasteUrl => "Ctrl+V",
             Self::Download => "Ctrl+Enter",
             Self::OpenDownloads => "Ctrl+Shift+D",
-            Self::OpenHistory => "Ctrl+Shift+H",
             Self::OpenSettings => "Ctrl+,",
         }
     }
@@ -77,9 +74,17 @@ pub struct Settings {
     /// The whole app's download speed cap in KB/s; zero is no cap.
     #[serde(default)]
     pub speed_limit_kbps: u64,
+    /// Windows opens `magnet:` links and `.torrent` files with this app. Off
+    /// until the user asks: another program may be doing that job. See
+    /// `open_with`.
+    #[serde(default)]
+    pub handle_torrent_links: bool,
 
     // Appearance
     pub theme: ThemePreference,
+    /// The accent colour as `#rrggbb`. The window derives the rest of it.
+    #[serde(default = "default_accent")]
+    pub accent: String,
     pub language: String,
     pub reduce_motion: bool,
     pub show_animated_background: bool,
@@ -113,6 +118,7 @@ pub struct Settings {
     #[serde(default = "default_browser_link")]
     pub browser_link_enabled: bool,
 
+    #[serde(deserialize_with = "known_hotkeys")]
     pub hotkeys: BTreeMap<HotkeyAction, String>,
 
     pub onboarding_complete: bool,
@@ -140,8 +146,10 @@ impl Default for Settings {
             filename_template: DEFAULT_FILENAME_TEMPLATE.to_string(),
             connections_per_download: default_connections(),
             speed_limit_kbps: 0,
+            handle_torrent_links: false,
 
             theme: ThemePreference::Dark,
+            accent: default_accent(),
             language: "en".to_string(),
             reduce_motion: false,
             show_animated_background: true,
@@ -194,6 +202,10 @@ impl Settings {
             self.language = "en".to_string();
         }
 
+        if !is_hex_color(&self.accent) {
+            self.accent = default_accent();
+        }
+
         // Empty strings from cleared text fields mean "unset", not "use ''".
         normalize_optional(&mut self.proxy_url);
         normalize_optional(&mut self.custom_user_agent);
@@ -220,6 +232,35 @@ fn default_connections() -> u32 {
     8
 }
 
+/// The logo's colour. Mirrored by `DEFAULT_ACCENT` in `src/lib/accent.ts`.
+fn default_accent() -> String {
+    "#ff4000".to_string()
+}
+
+fn is_hex_color(value: &str) -> bool {
+    value
+        .strip_prefix('#')
+        .is_some_and(|digits| digits.len() == 6 && digits.bytes().all(|b| b.is_ascii_hexdigit()))
+}
+
+/// The shortcuts this version knows, leaving out any it does not. An action
+/// that has been retired -- opening the History screen was one -- is still
+/// there in what an older version saved, and refusing it would refuse the
+/// whole object with it.
+fn known_hotkeys<'de, D>(deserializer: D) -> Result<BTreeMap<HotkeyAction, String>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let stored = BTreeMap::<String, String>::deserialize(deserializer)?;
+    Ok(stored
+        .into_iter()
+        .filter_map(|(name, accelerator)| {
+            let action = serde_json::from_value(serde_json::Value::String(name)).ok()?;
+            Some((action, accelerator))
+        })
+        .collect())
+}
+
 fn normalize_optional(value: &mut Option<String>) {
     if let Some(inner) = value {
         if inner.trim().is_empty() {
@@ -227,5 +268,46 @@ fn normalize_optional(value: &mut Option<String>) {
         } else {
             *inner = inner.trim().to_string();
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// What an install from before the accent, the torrents and the merged
+    /// Downloads screen has stored. If it stopped parsing, every preference on
+    /// that machine would go back to its default without a word.
+    #[test]
+    fn settings_saved_by_an_older_version_still_load() {
+        let mut stored = serde_json::to_value(Settings {
+            max_concurrent_downloads: 7,
+            ..Settings::default()
+        })
+        .unwrap();
+        let fields = stored.as_object_mut().unwrap();
+        fields.remove("accent");
+        fields.remove("handleTorrentLinks");
+        fields["hotkeys"]["openHistory"] = "Ctrl+Shift+H".into();
+        fields["hotkeys"]["openDownloads"] = "Ctrl+J".into();
+
+        let settings: Settings = serde_json::from_value(stored).unwrap();
+        assert_eq!(settings.max_concurrent_downloads, 7);
+        assert_eq!(settings.accent, "#ff4000");
+        assert!(!settings.handle_torrent_links);
+        assert_eq!(settings.hotkeys[&HotkeyAction::OpenDownloads], "Ctrl+J");
+        assert_eq!(settings.hotkeys.len(), HotkeyAction::ALL.len());
+    }
+
+    #[test]
+    fn an_accent_that_is_not_a_colour_is_put_back() {
+        for bad in ["", "red", "#fff", "#12345g", "#1234567"] {
+            let mut settings = Settings { accent: bad.into(), ..Settings::default() };
+            settings.sanitize();
+            assert_eq!(settings.accent, "#ff4000", "{bad}");
+        }
+        let mut settings = Settings { accent: "#2468E0".into(), ..Settings::default() };
+        settings.sanitize();
+        assert_eq!(settings.accent, "#2468E0");
     }
 }

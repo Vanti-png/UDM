@@ -65,6 +65,12 @@ export function displayLink(raw: string): string {
   } catch {
     return trimmed;
   }
+  if (parsed.protocol === 'magnet:') {
+    const name = parsed.searchParams.get('dn') || parsed.searchParams.get('xt')?.split(':').pop();
+    return name ? `magnet: ${name}` : trimmed;
+  }
+  // `C:\a.torrent` parses too, as an address of the scheme `c:`.
+  if (parsed.host === '') return trimmed;
 
   const host = parsed.host.replace(/^www\./, '');
   const path = parsed.pathname.replace(/\/$/, '');

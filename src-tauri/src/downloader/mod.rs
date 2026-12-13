@@ -17,6 +17,7 @@ pub mod limiter;
 pub mod plan;
 pub mod segmented;
 pub mod speed;
+pub mod torrent;
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -154,6 +155,9 @@ pub async fn execute(
     control: Arc<TaskControl>,
     on_update: UpdateSink<'_>,
 ) -> AppResult<DownloadOutcome> {
+    if request.torrent.is_some() {
+        return torrent::execute(task_id, request, settings, control, on_update).await;
+    }
     // A plain file has nothing to analyse and nothing to choose between.
     if request.file.is_some() {
         return file::execute(task_id, request, settings, control, on_update).await;
@@ -981,6 +985,7 @@ fn finalize(produced: &Path, requested: &Path) -> AppResult<PathBuf> {
 
 /// Remove any partial artifacts a cancelled task left behind.
 pub fn cleanup_task_files(task_id: &str) {
+    torrent::cleanup(task_id);
     let Ok(dir) = paths::temp_dir() else { return };
     let Ok(entries) = std::fs::read_dir(dir) else {
         return;
@@ -996,6 +1001,9 @@ pub fn cleanup_task_files(task_id: &str) {
 
 /// Label used on the queue card before a plan exists.
 pub fn provisional_label(request: &DownloadRequest) -> String {
+    if request.torrent.is_some() {
+        return torrent::TORRENT_LABEL.to_string();
+    }
     if request.file.is_some() {
         return file::provisional_label(request);
     }
@@ -1012,6 +1020,9 @@ pub fn provisional_label(request: &DownloadRequest) -> String {
 }
 
 pub fn platform_of(request: &DownloadRequest) -> PlatformId {
+    if request.torrent.is_some() {
+        return PlatformId::Torrent;
+    }
     if request.file.is_some() {
         return PlatformId::Direct;
     }
@@ -1060,6 +1071,7 @@ mod tests {
             audio_language: None,
             source,
             file: None,
+            torrent: None,
         }
     }
 

@@ -61,14 +61,15 @@
      the secondary colour is the quietest that holds there. */
   --text-tertiary: #6a6a6f;
 
-  /* The accent is a text colour as well as a fill -- "Open file", "Change" --
-     so it has to clear 4.5:1 on the page, not only on white: 5.38 on --bg,
-     5.86 on --surface, and on its own soft fill 4.66 over the page and 5.05
-     over a card. White on it is 5.86. */
-  --accent: #ac440b;
-  --accent-hover: #933a08;
-  --accent-fg: #ffffff;
-  --accent-soft: rgb(172 68 11 / 0.1);
+  /* The user picks the accent, so lib/accent.ts sets these five at run time;
+     what stands here is the default, the logo's colour. --accent is the colour
+     itself, for fills; --accent-text is the same colour taken as far as it has
+     to go to be read as text on the page, which is what `text-accent` uses. */
+  --accent: #ff4000;
+  --accent-hover: #ff5b24;
+  --accent-fg: #120903;
+  --accent-text: #bd2f00;
+  --accent-soft: rgb(255 64 0 / 0.1);
 
   /* Each is at least 4.7:1 on --bg and on its own soft fill over --surface. */
   --success: #0e7046;
@@ -112,11 +113,11 @@
      4.06 on --surface. As in the light theme, not for text on a `--fill`. */
   --text-tertiary: #9d9da2;
 
-  --accent: #ff8a4c;
-  --accent-hover: #ff9d69;
-  /* Dark ink on the bright accent reads far better than white does: 8.05:1. */
-  --accent-fg: #1d0e05;
-  --accent-soft: rgb(255 138 76 / 0.14);
+  --accent: #ff4000;
+  --accent-hover: #ff5b24;
+  --accent-fg: #120903;
+  --accent-text: #ff6f40;
+  --accent-soft: rgb(255 64 0 / 0.16);
 
   --success: #58cd8e;
   --success-soft: rgb(88 205 142 / 0.14);
@@ -161,6 +162,8 @@
   --color-accent-hover: var(--accent-hover);
   --color-accent-fg: var(--accent-fg);
   --color-accent-soft: var(--accent-soft);
+  /* `text-accent` alone: as a fill or a ring the accent is the colour itself. */
+  --text-color-accent: var(--accent-text);
 
   --color-success: var(--success);
   --color-success-soft: var(--success-soft);

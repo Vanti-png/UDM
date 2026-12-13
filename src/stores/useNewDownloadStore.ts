@@ -2,12 +2,13 @@ import { create } from 'zustand';
 
 import type { SourceContext } from '@/types';
 
-/** One plain file waiting for the user in the New download dialog. */
+/** One plain file or torrent waiting for the user in the New download dialog. */
 export interface PendingFile {
   id: number;
   url: string;
-  /** Where it came from, which the dialog says. */
-  origin: 'browser' | 'clipboard';
+  /** Where it came from, which the dialog says. `app` was given to the app
+   *  itself: pasted, dropped, or opened with it. Only torrents are. */
+  origin: 'browser' | 'clipboard' | 'app';
   /** The page a captured browser download came from; null for a copied link. */
   source: SourceContext | null;
   /** The name the browser was going to save it under, when it said. */
@@ -26,6 +27,13 @@ interface NewDownloadState {
 }
 
 let nextId = 1;
+
+/** Offer a torrent the user gave the app. */
+export function offerTorrent(url: string) {
+  useNewDownloadStore
+    .getState()
+    .offer({ url, origin: 'app', source: null, fileName: null, fileSize: null });
+}
 
 /**
  * The files the browser and the clipboard brought in, one dialog at a time.

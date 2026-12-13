@@ -21,6 +21,7 @@ pub mod logging;
 pub mod model;
 pub mod net;
 pub mod notify;
+pub mod open_with;
 pub mod paths;
 pub mod process;
 pub mod providers;
@@ -61,6 +62,10 @@ pub fn run() {
             // window to go and take it.
             if argv.iter().any(|arg| arg == bridge::handoff::LAUNCH_ARG) {
                 let _ = app.emit(commands::EVENT_BRIDGE_HANDOFF, ());
+            }
+            // A magnet link or a .torrent file opened while the app runs.
+            if open_with::accept(argv.into_iter().skip(1)) {
+                let _ = app.emit(open_with::EVENT_OPENED, ());
             }
         }));
         builder = builder.plugin(tauri_plugin_autostart::init(
@@ -169,6 +174,20 @@ pub fn run() {
                 log_warn!("app", "browser link unavailable: {err}");
             }
             commands::restore_autostart(&handle, loaded.start_with_windows);
+            // Only while it is on: a copy that never registered has nothing
+            // to take back, and takes nothing back from another one.
+            if loaded.handle_torrent_links {
+                if let Err(err) = open_with::apply(true) {
+                    log_warn!("app", "torrent links cannot be registered: {err}");
+                }
+            }
+            // What this launch was asked to open; the window takes it once it
+            // is up. `args_os`: a path need not be text, and `args` panics.
+            open_with::accept(
+                std::env::args_os()
+                    .skip(1)
+                    .filter_map(|arg| arg.into_string().ok()),
+            );
             // A lease that outlived its engine process is never resumable
             // state, unlike a partial download, so it goes unconditionally.
             bridge::sweep_leases();
@@ -185,6 +204,7 @@ pub fn run() {
                 _ => {}
             }
             cache::enforce_limit(loaded.cache_limit_mb);
+            downloader::torrent::sweep(&queue.list());
 
             // The installer that produced this build has done its job. Until
             // the update happened it was kept, so that a restart in between
@@ -227,6 +247,8 @@ pub fn run() {
             commands::detect_platform,
             commands::analyze_url,
             commands::probe_file,
+            commands::inspect_torrent,
+            commands::take_opened_torrents,
             commands::get_thumbnail,
             commands::summarize_plan,
             commands::list_downloads,

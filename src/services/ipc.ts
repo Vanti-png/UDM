@@ -36,6 +36,7 @@ import type {
   RangeFetchRequest,
   TimelineRequest,
   TimelineState,
+  TorrentInfo,
 } from '@/types';
 
 /**
@@ -112,6 +113,16 @@ export const detectPlatform = (url: string) => invoke<PlatformId>('detect_platfo
 export const analyzeUrl = (url: string, source: SourceContext | null = null) =>
   invoke<MediaMetadata>('analyze_url', { url, source });
 export const getThumbnail = (url: string) => invoke<string>('get_thumbnail', { url });
+/**
+ * What is in a torrent. For a magnet link this waits, up to a minute and a
+ * half, for someone who is sharing it to answer.
+ */
+export const inspectTorrent = (url: string, source: SourceContext | null = null) =>
+  invoke<TorrentInfo>('inspect_torrent', { url, source });
+
+/** The magnet links and torrent files the app was opened with, taken once. */
+export const takeOpenedTorrents = () => invoke<string[]>('take_opened_torrents');
+
 /**
  * What a plain file is called, how big it is and whether it resumes, from one
  * request to its server. For the New download dialog.
@@ -299,6 +310,7 @@ export const EVENTS = {
   bridgeChanged: 'bridge://changed',
   handoff: 'bridge://handoff',
   clipboardCopied: 'clipboard://copied',
+  torrentOpened: 'torrent://opened',
   convertChanged: 'convert://changed',
   convertProgress: 'convert://progress',
   exportChanged: 'editor://export',
@@ -354,6 +366,12 @@ export function onBridgeChanged(handler: () => void): Promise<UnlistenFn> {
  */
 export function onHandoff(handler: () => void): Promise<UnlistenFn> {
   return listen(EVENTS.handoff, () => handler());
+}
+
+/** A magnet link or a torrent file was opened with the app; answer with
+ *  `takeOpenedTorrents`. */
+export function onTorrentOpened(handler: () => void): Promise<UnlistenFn> {
+  return listen(EVENTS.torrentOpened, () => handler());
 }
 
 /**

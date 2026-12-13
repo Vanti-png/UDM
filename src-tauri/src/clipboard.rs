@@ -12,6 +12,8 @@
 
 use serde::Serialize;
 
+use crate::downloader::{file, torrent};
+
 /// A link was copied somewhere outside the app.
 pub const EVENT_COPIED: &str = "clipboard://copied";
 
@@ -23,23 +25,29 @@ const MAX_TEXT_BYTES: usize = 64 * 1024;
 #[serde(rename_all = "camelCase")]
 pub struct CopiedLink {
     pub url: String,
-    /// The link points straight at a file (`downloader::file::is_file_link`):
-    /// the window comes forward and the New download dialog opens on it.
+    /// The link points straight at a file (`downloader::file::is_file_link`)
+    /// or at a torrent: the window comes forward and the New download dialog
+    /// opens on it.
     pub file: bool,
 }
 
-/// The first web address in a piece of copied text, as the window's own
+/// The first magnet link, or else the first web address in a piece of copied text, as the window's own
 /// `extractFirstUrl` finds one: a whitespace-separated word that starts with
 /// `http://` or `https://`, without the brackets or quotes it was copied in.
 pub fn first_url(text: &str) -> Option<String> {
     if text.len() > MAX_TEXT_BYTES {
         return None;
     }
-    text.split_whitespace()
-        .map(|word| {
+    let words = || {
+        text.split_whitespace().map(|word| {
             word.trim_start_matches(['<', '(', '[', '"', '\''])
                 .trim_end_matches(['>', ')', ']', '"', '\'', ',', '.', ';'])
         })
+    };
+    if let Some(magnet) = words().find(|word| torrent::is_magnet(word)) {
+        return Some(magnet.to_string());
+    }
+    words()
         .filter(|word| {
             let lower = word.get(..8).unwrap_or(word).to_ascii_lowercase();
             lower.starts_with("http://") || lower.starts_with("https://")
@@ -56,7 +64,7 @@ pub fn first_url(text: &str) -> Option<String> {
 /// What a copied piece of text means to the app, if anything.
 pub fn copied_link(text: &str) -> Option<CopiedLink> {
     let url = first_url(text)?;
-    let file = crate::downloader::file::is_file_link(&url);
+    let file = torrent::is_torrent_source(&url) || file::is_file_link(&url);
     Some(CopiedLink { url, file })
 }
 
@@ -199,6 +207,12 @@ mod tests {
                 file: false
             })
         );
+        let magnet = "magnet:?xt=urn:btih:cab507494d02ebb1178b38f2e9d7be299c86b862&dn=a";
+        assert_eq!(
+            copied_link(&format!("get it: <{magnet}>")),
+            Some(CopiedLink { url: magnet.into(), file: true })
+        );
+        assert!(copied_link("https://example.com/a.torrent").is_some_and(|link| link.file));
         assert_eq!(copied_link("plain words"), None);
     }
 

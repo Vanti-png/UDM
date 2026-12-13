@@ -117,6 +117,7 @@ impl Handoff {
                 entry: None,
                 audio_language: None,
                 source,
+                torrent: None,
                 file: Some(FileDownload {
                     file_name: self.file_name.clone(),
                 }),
@@ -161,6 +162,7 @@ impl Handoff {
             // and that decides how it is analysed and what it is called.
             source,
             file: None,
+            torrent: None,
         }
     }
 

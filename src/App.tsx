@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { DesktopUpdater } from '@/components/DesktopUpdater';
 import { ShareDialog } from '@/components/ShareDialog';
-import { WelcomeScreen } from '@/components/WelcomeScreen';
+import { SetupWizard } from '@/components/SetupWizard';
 import { NewDownloadDialog } from '@/components/downloads/NewDownloadDialog';
 import { Background } from '@/components/layout/Background';
 import { Sidebar, type Route } from '@/components/layout/Sidebar';
@@ -18,13 +18,12 @@ import { AboutPage } from '@/pages/AboutPage';
 import { ConvertPage } from '@/pages/ConvertPage';
 import { DownloadsPage } from '@/pages/DownloadsPage';
 import { EditorPage } from '@/pages/EditorPage';
-import { HistoryPage } from '@/pages/HistoryPage';
 import { HomePage } from '@/pages/HomePage';
 import { SettingsPage, type SettingsSection } from '@/pages/SettingsPage';
 import * as ipc from '@/services/ipc';
 import { useAnalysisStore } from '@/stores/useAnalysisStore';
 import { selectConvertInFlight, useConvertStore } from '@/stores/useConvertStore';
-import { useNewDownloadStore } from '@/stores/useNewDownloadStore';
+import { offerTorrent, useNewDownloadStore } from '@/stores/useNewDownloadStore';
 import { useEditorStore } from '@/stores/useEditorStore';
 import { selectInFlightCount, useQueueStore } from '@/stores/useQueueStore';
 import { useSettingsStore } from '@/stores/useSettingsStore';
@@ -82,7 +81,7 @@ export function App() {
   const [welcomeDone, setWelcomeDone] = useState(false);
 
   // A screen always opens at its top. The scroller outlives the screen inside
-  // it, so without this, arriving at Downloads from halfway down History put
+  // it, so without this, arriving at Downloads from halfway down Settings put
   // the user halfway down Downloads -- past the header, with no indication
   // that anything was above.
   useEffect(() => {
@@ -128,7 +127,7 @@ export function App() {
       ipc.onFetchChanged(applyFetch),
       ipc.onTimelineChanged(applyTimeline),
       ipc.onNavigate((target) => {
-        if (['home', 'downloads', 'convert', 'editor', 'history', 'settings', 'about'].includes(target)) {
+        if (['home', 'downloads', 'convert', 'editor', 'settings', 'about'].includes(target)) {
           setRoute(target as Route);
         }
       }),
@@ -257,6 +256,24 @@ export function App() {
     };
   }, [analyze, setRoute, setUrl, settingsReady]);
 
+  // A magnet link or a torrent file opened with the app: the one that started
+  // it, taken once at launch, and any opened while it runs.
+  useEffect(() => {
+    const take = () =>
+      ipc
+        .takeOpenedTorrents()
+        .then((opened) => opened.forEach(offerTorrent))
+        .catch(() => {});
+    const unlisten = ipc.onTorrentOpened(() => void take());
+    void unlisten.then(take, take);
+    return () => {
+      void unlisten.then(
+        (off) => off(),
+        () => {},
+      );
+    };
+  }, []);
+
   // A media link on the clipboard is only offered, under the empty field on
   // Home. It takes the user nowhere: they may be in the middle of something
   // else. On Windows the backend watches the clipboard as links are copied
@@ -311,7 +328,6 @@ export function App() {
         window.setTimeout(() => urlInputRef.current?.focus(), 40);
       },
       openDownloads: () => setRoute('downloads'),
-      openHistory: () => setRoute('history'),
       openSettings: () => setRoute('settings'),
     }),
     [setRoute],
@@ -338,8 +354,9 @@ export function App() {
 
   if (!settings.onboardingComplete && !welcomeDone) {
     return (
-      <WelcomeScreen
-        onStart={() => {
+      <SetupWizard
+        settings={settings}
+        onFinish={() => {
           setWelcomeDone(true);
           void updateSettings({ onboardingComplete: true });
         }}
@@ -372,7 +389,6 @@ export function App() {
       {route === 'downloads' && <DownloadsPage onGoHome={() => setRoute('home')} />}
       {route === 'convert' && <ConvertPage settings={settings} />}
       {route === 'editor' && <EditorPage settings={settings} />}
-      {route === 'history' && <HistoryPage onGoHome={() => setRoute('home')} />}
       {route === 'settings' && <SettingsPage settings={settings} section={nav.section} />}
       {route === 'about' && <AboutPage />}
     </>

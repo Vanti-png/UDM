@@ -366,6 +366,7 @@ async fn downloads_a_spotify_song_as_that_song() {
         audio_language: None,
         source: None,
         file: None,
+        torrent: None,
     };
     providers::remember_analysis(&request.url, &settings, &album);
     let mut sink = |_progress| {};
@@ -509,6 +510,7 @@ async fn a_tiktok_video_whose_best_picture_is_silent_downloads_with_its_sound() 
             audio_language: None,
             source: None,
             file: None,
+            torrent: None,
         };
         let mut last_received = 0u64;
         let mut sink = |progress: universal_downloader_lib::model::DownloadProgress| {

@@ -85,6 +85,13 @@ pub fn updates_dir() -> AppResult<PathBuf> {
     subdir("updates")
 }
 
+/// What torrents need between runs: each one's own file, the peers last known,
+/// and where an unfinished one is being put together. See
+/// [`crate::downloader::torrent`].
+pub fn torrents_dir() -> AppResult<PathBuf> {
+    subdir("torrents")
+}
+
 pub fn database_path() -> AppResult<PathBuf> {
     Ok(root()?.join("library.db"))
 }

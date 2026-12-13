@@ -196,6 +196,9 @@ pub fn is_image_extension(ext: &str) -> bool {
 
 /// Platform for display next to the input box.
 pub fn detect_platform(raw: &str) -> PlatformId {
+    if crate::downloader::torrent::is_torrent_source(raw) {
+        return PlatformId::Torrent;
+    }
     match classify(raw) {
         Some(info) => {
             if info.platform == PlatformId::Generic && info.direct_extension.is_some() {

@@ -89,6 +89,8 @@ impl QueueManager {
             return;
         };
 
+        // The history has the finished ones, and that is where they are shown.
+        restored.retain(|task| task.status != DownloadStatus::Completed);
         for task in &mut restored {
             if task.status.is_active() || task.status == DownloadStatus::Queued {
                 task.status = DownloadStatus::Paused;
@@ -703,6 +705,7 @@ mod tests {
                 audio_language: None,
                 source: None,
                 file: None,
+                torrent: None,
             },
             speed_limit_kbps: 0,
         }
