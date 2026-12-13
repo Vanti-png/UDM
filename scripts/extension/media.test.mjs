@@ -793,6 +793,35 @@ describe('pickedRow', () => {
     }
   });
 
+  test('a TikTok feed names the post only by its player', () => {
+    const feed = 'https://www.tiktok.com/foryou';
+    const state = { url: feed, title: 'TikTok', items: [] };
+    const player = 'xgwrapper-0-7701420119200714004';
+    const links = ['https://www.tiktok.com/@someone', 'https://www.tiktok.com/tag/fyp'];
+    const url = (raw, page = state) => pickedRow(page, [frame({ videos: [{}, {}] })], pick(raw)).row.url;
+
+    const { status, row } = pickedRow(state, [], pick({ tag: 'video', href: feed, src: 'blob:https://www.tiktok.com/x', links, player }));
+    assert.equal(status, 'ready');
+    assert.equal(row.payload.kind, 'page');
+    assert.equal(row.url, 'https://www.tiktok.com/@_/video/7701420119200714004');
+    // The still over a player is its video too.
+    assert.equal(url({ tag: 'image', href: feed, src: 'https://p16.tiktokcdn.com/a.jpg', player }), row.url);
+
+    // On a post's page, the address that names its author is kept; the next
+    // post in that page's own feed is not taken for it.
+    const post = 'https://www.tiktok.com/@someone/video/7701420119200714004';
+    const onPost = { ...state, url: post };
+    assert.equal(url({ tag: 'video', href: post, player }, onPost), post);
+    assert.equal(
+      url({ tag: 'video', href: post, player: 'xgwrapper-0-7716473290440854791' }, onPost),
+      'https://www.tiktok.com/@_/video/7716473290440854791',
+    );
+
+    // No number, or another site's player: nothing to go by.
+    assert.equal(pickedRow(state, [], pick({ tag: 'video', href: feed, player: 'xgwrapper-0-' })).status, 'unavailable');
+    assert.equal(url({ tag: 'video', href: BLOG, player }, { url: BLOG, items: [] }), BLOG);
+  });
+
   test('normalisePick keeps only what it can check', () => {
     assert.equal(normalisePick({ tag: 'iframe' }, 0), null);
     assert.equal(normalisePick(null, 0), null);

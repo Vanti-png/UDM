@@ -1022,6 +1022,7 @@ const IMAGE_EXTS = new Set(['jpg', 'jpeg', 'png', 'webp', 'gif', 'avif', 'bmp'])
 /**
  * `link` is the link the element sits in, `links` the links around it, the
  * nearest first: each ancestor's, up to the post or card it is part of.
+ * `player` is the id of the player's wrapper, where it has one.
  */
 export function normalisePick(raw, frameId) {
   if (!raw || typeof raw !== 'object' || !PICK_TAGS.has(raw.tag)) return null;
@@ -1040,6 +1041,7 @@ export function normalisePick(raw, frameId) {
     drm: raw.drm === true,
     link: web(raw.link),
     links: Array.isArray(raw.links) ? raw.links.slice(0, PICK_LINKS).map(web).filter(Boolean) : [],
+    player: str(raw.player, 100),
   };
 }
 
@@ -1070,10 +1072,27 @@ function postAddress(url, site) {
   return copy.href;
 }
 
+// TikTok's feed has no link to the posts it plays, and its players play from
+// `blob:`, but each player's wrapper is named after its post:
+// `xgwrapper-0-<post id>`. The author is not there to be read; TikTok and the
+// app both go by the number alone.
+function playerPost(pick) {
+  if (siteOf(pick.href) !== 'TikTok') return null;
+  const id = /^xgwrapper-\d+-(\d{15,22})$/.exec(pick.player)?.[1];
+  if (!id) return null;
+  const named = [pick.href, pick.link, ...pick.links].find((raw) => {
+    const url = parseHttp(raw);
+    return url && siteOf(raw) === 'TikTok' && new RegExp(`/(?:video|photo)/${id}(?:/|$)`).test(url.pathname);
+  });
+  return { url: named ? postAddress(parseHttp(named), 'TikTok') : `https://www.tiktok.com/@_/video/${id}`, site: 'TikTok' };
+}
+
 // A feed's address does not name the post an element is part of; a link
 // around it does. Those links are believed only on the element's own site,
 // where they are its markup: a blog's article links to anything.
 function postOf(pick) {
+  const played = playerPost(pick);
+  if (played) return played;
   const own = siteOf(pick.href);
   const candidates = [
     ...(pick.link ? [{ raw: pick.link, near: true }] : []),

@@ -643,10 +643,28 @@
     return out;
   }
 
+  // The id of the player's own wrapper. TikTok's feed links to no post, but
+  // names the one playing there (media.js, `playerPost`). A still or a layer
+  // beside the player is in the same article.
+  function playerOf(element) {
+    const wrapper = '[id^="xgwrapper-"]';
+    for (let at = element; at; at = parentOf(at)) {
+      if (at.matches(wrapper)) return at.id;
+      if (at.localName === 'article') return at.querySelector(wrapper)?.id ?? '';
+    }
+    return '';
+  }
+
   // Checked again by the worker (media.js, `normalisePick`); this only gathers.
   function report(found) {
     const { element, kind } = found;
-    const out = { tag: kind, href: location.href, link: linkOf(element), links: linksAround(element) };
+    const out = {
+      tag: kind,
+      href: location.href,
+      link: linkOf(element),
+      links: linksAround(element),
+      player: playerOf(element),
+    };
     if (kind === 'image') {
       Object.assign(out, found.src ? { src: found.src } : largest(element));
       return out;
