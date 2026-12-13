@@ -3,9 +3,9 @@
     "udm-connector@vanti-png.github.io": {
       "updates": [
         {
-          "version": "1.1.4",
-          "update_link": "https://github.com/Vanti-png/UDM/releases/download/latest/udm-connector-1.1.4.xpi",
-          "update_hash": "sha256:a2c87bfa9b17050c21bb1e1340d140d54382db90f8577bd6a3aab391df9a91d3",
+          "version": "1.1.5",
+          "update_link": "https://github.com/Vanti-png/UDM/releases/download/latest/udm-connector-1.1.5.xpi",
+          "update_hash": "sha256:624a70653d880c65c28841a96cad2dbea53c6302828b5f237b12f14668f58309",
           "applications": {
             "gecko": {
               "strict_min_version": "140.0"
