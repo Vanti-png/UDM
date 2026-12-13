@@ -6,7 +6,7 @@
  *   ?theme=light        start in the light theme (default: dark)
  *   ?lang=en            start in English (default: tr)
  *   ?empty=1            no downloads, conversions or history
- *   ?welcome=1          show the first-run screen
+ *   ?welcome=1          show the first-run setup, with no tools installed
  *   ?update=1           pretend a newer build has been released
  *   ?handoff=1          a video from the browser extension waits at load
  *   ?unregistered=1     the browsers cannot start the bridge's helper
@@ -26,6 +26,8 @@
  *                                 borrows it from the 720p rendition
  *   instagram.com/p/x/            a carousel of two videos and two photos
  *   ...watch?v=anime1             an episode with its original track and dubs
+ *   magnet:?... or x.torrent      a torrent of several files ("fail" in it: one
+ *                                 nobody is sharing)
  *   anything with "fail"          an analysis that fails
  *   itzmav_ or agegate            a TikTok post that needs a sign-in, from
  *                                 Home and as a handed-over download
@@ -76,7 +78,9 @@
     filenameTemplate: '{creator} - {title}',
     connectionsPerDownload: 8,
     speedLimitKbps: 0,
+    handleTorrentLinks: false,
     theme: params.get('theme') ?? 'dark',
+    accent: params.has('accent') ? `#${params.get('accent')}` : '#ff4000',
     language: params.get('lang') ?? 'tr',
     reduceMotion: false,
     showAnimatedBackground: true,
@@ -94,7 +98,6 @@
       pasteUrl: 'Ctrl+V',
       download: 'Ctrl+Enter',
       openDownloads: 'Ctrl+J',
-      openHistory: 'Ctrl+H',
       openSettings: 'Ctrl+,',
     },
     onboardingComplete: !params.has('welcome'),
@@ -112,6 +115,11 @@
     ffmpeg: tool('ffmpeg', '7.1'),
     jsRuntime: tool('jsRuntime', '2.4.1'),
   };
+  if (params.has('welcome')) {
+    for (const name of ['engine', 'ffmpeg']) {
+      tools[name] = { ...tools[name], available: false, path: null, version: null, source: 'missing' };
+    }
+  }
   /** The FFmpeg build `check_tool_update` reports as newer than the one above. */
   const FRESH_FFMPEG = 'N-126767-g7499a8ba58-20260922';
 
@@ -663,6 +671,7 @@
           : null;
 
   function detect(url) {
+    if (/^magnet:|\.torrent$/i.test(url)) return 'torrent';
     const hosts = [
       ['youtu', 'youtube'],
       ['tiktok', 'tiktok'],
@@ -926,7 +935,14 @@
       await wait(600);
       emit('tools://progress', { tool, receivedBytes: 0, totalBytes: null, stage: 'verifying' });
       await wait(400);
-      if (tool === 'ffmpeg') tools.ffmpeg = { ...tools.ffmpeg, version: FRESH_FFMPEG };
+      const fresh = { engine: '2026.09.12', ffmpeg: FRESH_FFMPEG, jsRuntime: '2.4.1' }[tool];
+      tools[tool] = {
+        ...tools[tool],
+        available: true,
+        path: `C:\\Users\\melik\\AppData\\Roaming\\UniversalDownloader\\tools\\${tool}.exe`,
+        version: fresh,
+        source: 'managed',
+      };
       emit('tools://changed', tools);
       return tools;
     },
@@ -990,6 +1006,26 @@
         mime: url.includes('login') ? 'text/html' : 'application/octet-stream',
         resumable: !url.includes('noresume'),
         finalUrl: url,
+      };
+    },
+
+    take_opened_torrents: () => [],
+    inspect_torrent: async ({ url }) => {
+      await wait(url.startsWith('magnet:') ? 1500 : 300);
+      if (url.includes('fail')) {
+        throw { code: 'torrentNoPeers', title: 'x', message: 'x', technical: 'nobody answered', retryable: true };
+      }
+      const files = [
+        ['Big Buck Bunny.mp4', 276_134_947],
+        ['Altyazılar/Türkçe.srt', 48_210],
+        ['Altyazılar/English.srt', 46_912],
+        ['poster.jpg', 310_380],
+      ].map(([path, size], index) => ({ index, path, size }));
+      return {
+        infoHash: 'dd8255ecdc7ca55fb0bbf81323d87062db1f6d1c',
+        name: 'Big Buck Bunny',
+        totalSize: files.reduce((sum, file) => sum + file.size, 0),
+        files,
       };
     },
 

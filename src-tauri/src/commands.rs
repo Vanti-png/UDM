@@ -10,6 +10,7 @@ use tauri::{AppHandle, Emitter, State};
 
 use crate::converter::ConvertManager;
 use crate::db::Database;
+use crate::downloader::torrent::{self, TorrentInfo};
 use crate::error::{AppError, AppResult};
 use crate::editor_media::TimelineManager;
 use crate::export::ExportManager;
@@ -24,7 +25,7 @@ use crate::queue::QueueManager;
 use crate::settings::Settings;
 use crate::{
     bridge, cache, converter, downloader, editor_media, export, filename, log_warn, logging, net,
-    paths, providers, tools, updater, util,
+    open_with, paths, providers, tools, updater, util,
 };
 
 pub const EVENT_TOOL_PROGRESS: &str = "tools://progress";
@@ -112,6 +113,12 @@ pub async fn save_settings(
 
     if previous.start_with_windows != settings.start_with_windows {
         apply_autostart(&app, settings.start_with_windows);
+    }
+
+    if previous.handle_torrent_links != settings.handle_torrent_links {
+        if let Err(err) = open_with::apply(settings.handle_torrent_links) {
+            log_warn!("app", "torrent links could not be switched: {err}");
+        }
     }
 
     // Turning the browser link off has to reach the disk, not just this
@@ -363,6 +370,26 @@ pub async fn analyze_url(
     };
     providers::remember_analysis(trimmed, &settings, &metadata);
     Ok(metadata)
+}
+
+/// What the New download dialog shows for a torrent: its name and its files,
+/// to choose from. For a magnet link this waits until someone sharing it
+/// answers.
+#[tauri::command]
+pub async fn inspect_torrent(
+    state: State<'_, AppState>,
+    url: String,
+    source: Option<SourceContext>,
+) -> AppResult<TorrentInfo> {
+    let headers = source.map(|source| source.headers()).unwrap_or_default();
+    torrent::inspect(&url, &headers, &state.settings()).await
+}
+
+/// The magnet links and `.torrent` files the app was opened with since the
+/// last call. Asked for at launch and on `open_with::EVENT_OPENED`.
+#[tauri::command]
+pub fn take_opened_torrents() -> Vec<String> {
+    open_with::take()
 }
 
 /// What the New download dialog shows for a plain file before it is queued:

@@ -5,7 +5,7 @@ description = "Fast, private and ad-free media downloading."
 authors = ["Universal Download Manager"]
 license = "MIT"
 edition = "2021"
-rust-version = "1.82"
+rust-version = "1.88"
 default-run = "universal-downloader"
 
 [lib]
@@ -54,6 +54,8 @@ urlencoding = "2"
 once_cell = "1"
 regex = "1"
 chrono = { version = "0.4", default-features = false, features = ["clock", "std", "serde"] }
+# Torrents: a BitTorrent client as a library, without its web server.
+librqbit = { version = "9.1.0", default-features = false, features = ["rust-tls"] }
 
 [target.'cfg(windows)'.dependencies]
 tauri-plugin-autostart = "2"
@@ -74,6 +76,10 @@ windows-sys = { version = "0.59", features = [
     # killing the parent alone leaves that grandchild downloading.
     "Win32_System_JobObjects",
     "Win32_System_Threading",
+    # Hiding the folder a torrent is put together in.
+    "Win32_Storage_FileSystem",
+    # SHChangeNotify: telling Explorer who opens .torrent files now.
+    "Win32_UI_Shell",
 ] }
 # Keep on the version tauri uses, so this only switches features on.
 windows = { version = "0.61", features = [

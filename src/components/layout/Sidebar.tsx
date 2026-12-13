@@ -1,6 +1,5 @@
 import { motion } from 'motion/react';
 import {
-  Clock,
   Download,
   House,
   Info,
@@ -18,7 +17,7 @@ import { SPRING } from '@/lib/motion';
 import type { TranslationKey } from '@/i18n';
 import { Logo } from './Logo';
 
-export type Route = 'home' | 'downloads' | 'convert' | 'editor' | 'history' | 'settings' | 'about';
+export type Route = 'home' | 'downloads' | 'convert' | 'editor' | 'settings' | 'about';
 
 interface NavEntry {
   route: Route;
@@ -31,12 +30,11 @@ const PRIMARY: NavEntry[] = [
   { route: 'downloads', label: 'nav.downloads', icon: Download },
   { route: 'convert', label: 'nav.convert', icon: Repeat },
   { route: 'editor', label: 'nav.editor', icon: Film },
-  { route: 'history', label: 'nav.history', icon: Clock },
 ];
 
 const SECONDARY: NavEntry[] = [
-  { route: 'settings', label: 'nav.settings', icon: SettingsIcon },
   { route: 'about', label: 'nav.about', icon: Info },
+  { route: 'settings', label: 'nav.settings', icon: SettingsIcon },
 ];
 
 interface SidebarProps {
@@ -64,21 +62,55 @@ export function Sidebar({
       className={cn(
         'relative z-20 flex shrink-0 flex-col border-r border-[var(--border)] bg-surface-sunken',
         'transition-[width] duration-350 ease-out-quint',
-        collapsed ? 'w-[57px]' : 'w-[217px]',
+        collapsed ? 'w-[57px]' : 'w-[292px]',
       )}
     >
       {/* Padded, and the rail sized, so the mark stands over the column of icons
           beneath it and neither moves sideways when the sidebar collapses. */}
-      <div className={cn('flex h-[52px] items-center gap-2.5 px-[17px]', collapsed && 'justify-center px-0')}>
-        <Logo size={22} className="shrink-0" />
-        {!collapsed && (
-          // The name is English whatever language the interface is in, and says
-          // so, so that it is read out -- and cased -- as English.
-          <span lang="en" className="truncate text-[13px] font-semibold text-fg">
+      {collapsed ? (
+        // There is no room beside the mark for the button that opens the
+        // sidebar again, so the mark is that button, and shows it on hover.
+        <div className="flex h-[52px] items-center justify-center">
+          <Tooltip label={t('nav.expand')} side="right">
+            <button
+              type="button"
+              onClick={onToggleCollapsed}
+              aria-label={t('nav.expand')}
+              aria-expanded={false}
+              className="pressable-sm group/expand relative flex size-[34px] items-center justify-center rounded-[8px] text-fg-muted hover:bg-fill"
+            >
+              <Logo
+                size={22}
+                className="transition-opacity duration-150 ease-out-quint group-hover/expand:opacity-0 group-focus-visible/expand:opacity-0"
+              />
+              <PanelLeft
+                size={16}
+                className="absolute opacity-0 transition-opacity duration-150 ease-out-quint group-hover/expand:opacity-100 group-focus-visible/expand:opacity-100"
+              />
+            </button>
+          </Tooltip>
+        </div>
+      ) : (
+        <div className="flex h-[52px] items-center gap-2.5 overflow-hidden pl-[17px] pr-4">
+          <Logo size={22} className="shrink-0" />
+          {/* The name is English whatever language the interface is in, and says
+              so, so that it is read out -- and cased -- as English. */}
+          <span lang="en" className="whitespace-nowrap text-[13px] font-semibold text-fg">
             {t('app.name')}
           </span>
-        )}
-      </div>
+          <Tooltip label={t('nav.collapse')} side="right">
+            <button
+              type="button"
+              onClick={onToggleCollapsed}
+              aria-label={t('nav.collapse')}
+              aria-expanded
+              className="pressable-sm ml-auto flex size-7 shrink-0 items-center justify-center rounded-[8px] text-fg-faint hover:bg-fill hover:text-fg-muted"
+            >
+              <PanelLeft size={16} />
+            </button>
+          </Tooltip>
+        </div>
+      )}
 
       <div className="flex flex-1 flex-col gap-0.5 px-2.5 pt-1">
         {PRIMARY.map((entry) => (
@@ -106,22 +138,6 @@ export function Sidebar({
             onClick={() => onNavigate(entry.route)}
           />
         ))}
-
-        <Tooltip label={collapsed ? t('nav.expand') : t('nav.collapse')} side="right">
-          <button
-            type="button"
-            onClick={onToggleCollapsed}
-            aria-label={collapsed ? t('nav.expand') : t('nav.collapse')}
-            aria-expanded={!collapsed}
-            className={cn(
-              'pressable-sm flex h-[34px] items-center rounded-[8px] px-2.5 text-fg-faint',
-              'hover:bg-fill hover:text-fg-muted',
-              collapsed && 'justify-center px-0',
-            )}
-          >
-            <PanelLeft size={16} />
-          </button>
-        </Tooltip>
       </div>
     </nav>
   );

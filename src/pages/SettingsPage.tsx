@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
+import { AccentPicker } from '@/components/settings/AccentPicker';
 import { BrowserLinkCard, useBridgeStatus } from '@/components/settings/BrowserLinkCard';
 import { HotkeyRecorder } from '@/components/settings/HotkeyRecorder';
 import { ToolCard } from '@/components/settings/ToolCard';
@@ -103,7 +104,6 @@ const DEFAULT_HOTKEYS: Record<HotkeyAction, string> = {
   pasteUrl: 'Ctrl+V',
   download: 'Ctrl+Enter',
   openDownloads: 'Ctrl+Shift+D',
-  openHistory: 'Ctrl+Shift+H',
   openSettings: 'Ctrl+,',
 };
 
@@ -290,6 +290,12 @@ function GeneralSection({ settings, update }: { settings: Settings; update: Upda
           description={t('settings.clipboardHint')}
           checked={settings.clipboardMonitoring}
           onChange={(value) => void update({ clipboardMonitoring: value })}
+        />
+        <ToggleRow
+          title={t('settings.handleTorrentLinks')}
+          description={t('settings.handleTorrentLinksHint')}
+          checked={settings.handleTorrentLinks}
+          onChange={(value) => void update({ handleTorrentLinks: value })}
         />
       </SettingGroup>
 
@@ -531,6 +537,11 @@ function AppearanceSection({ settings, update }: { settings: Settings; update: U
             />
           </div>
         }
+      />
+      <SettingRow
+        title={t('settings.accent')}
+        description={t('settings.accentHint')}
+        control={<AccentPicker value={settings.accent} onChange={(accent) => void update({ accent })} />}
       />
       <SettingRow
         title={t('settings.language')}

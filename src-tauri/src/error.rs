@@ -85,6 +85,23 @@ pub enum AppError {
     #[error("could not read the response: {0}")]
     Parse(String),
 
+    /// Not a magnet link or a `.torrent` file the app can read.
+    #[error("not a usable torrent: {0}")]
+    TorrentInvalid(String),
+
+    /// A magnet link names a torrent without saying what is in it; only
+    /// someone sharing it can, and nobody answered.
+    #[error("nobody is sharing this torrent: {0}")]
+    TorrentNoPeers(String),
+
+    #[error("this torrent is already being downloaded")]
+    TorrentBusy,
+
+    /// Peers are reached without the proxy, so with one set up the app does
+    /// not start a torrent at all.
+    #[error("torrents do not go through a proxy")]
+    TorrentProxy,
+
     #[error("not enough disk space")]
     DiskFull,
 
@@ -129,6 +146,10 @@ impl AppError {
             Self::FfmpegMissing => "ffmpegMissing",
             Self::Engine(_) => "unknown",
             Self::Parse(_) => "unknown",
+            Self::TorrentInvalid(_) => "torrentInvalid",
+            Self::TorrentNoPeers(_) => "torrentNoPeers",
+            Self::TorrentBusy => "torrentBusy",
+            Self::TorrentProxy => "torrentProxy",
             Self::DiskFull => "diskFull",
             Self::Permission(_) => "permission",
             Self::Io(_) => "unknown",
@@ -161,6 +182,7 @@ impl AppError {
                     | Self::Engine(_)
                     | Self::Io(_)
                     | Self::DiskFull
+                    | Self::TorrentNoPeers(_)
                     | Self::Other(_)
             ),
         }
@@ -242,6 +264,22 @@ impl AppError {
             "ffmpegMissing" => (
                 "FFmpeg is required for this download",
                 "This media has separate video and audio streams that need merging. Install FFmpeg from Settings, or pick a single-stream quality.",
+            ),
+            "torrentInvalid" => (
+                "This torrent can't be read",
+                "The magnet link or the torrent file is incomplete or damaged.",
+            ),
+            "torrentNoPeers" => (
+                "Nobody is sharing this torrent right now",
+                "Its file list comes from the people sharing it, and none of them answered. Try again later.",
+            ),
+            "torrentBusy" => (
+                "This torrent is already downloading",
+                "Wait for it to finish, or cancel it first.",
+            ),
+            "torrentProxy" => (
+                "Torrents don't work through a proxy",
+                "They connect to other people directly, which would show your own address. Remove the proxy in Settings to download torrents.",
             ),
             "diskFull" => (
                 "Not enough space",

@@ -621,6 +621,7 @@ mod tests {
             audio_language: None,
             source: None,
             file: None,
+            torrent: None,
         }
     }
 

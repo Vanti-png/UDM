@@ -57,6 +57,16 @@ const ERROR_CANCELLED: i32 = 1223;
 
 /// The file `raw` names, if it is still there and is a file.
 fn checked_file(raw: &str) -> AppResult<PathBuf> {
+    let path = checked_item(raw)?;
+    if path.is_dir() {
+        return Err(AppError::Other(format!("{} is not a file", path.display())));
+    }
+    Ok(path)
+}
+
+/// The same for a file or a folder: a torrent of several files is saved as
+/// one.
+fn checked_item(raw: &str) -> AppResult<PathBuf> {
     let raw = raw.trim();
     if raw.is_empty() {
         return Err(AppError::Other("no file was named".into()));
@@ -74,7 +84,7 @@ fn checked_file(raw: &str) -> AppResult<PathBuf> {
     match std::fs::metadata(&path) {
         Err(err) if gone(&err) => Err(AppError::FileMissing(path.display().to_string())),
         Err(err) => Err(err.into()),
-        Ok(meta) if !meta.is_file() => {
+        Ok(meta) if !meta.is_file() && !meta.is_dir() => {
             Err(AppError::Other(format!("{} is not a file", path.display())))
         }
         Ok(_) => Ok(path),
@@ -104,9 +114,20 @@ fn openable(path: &Path) -> AppResult<()> {
     }
 }
 
-/// Both checks, for what is about to be handed to another program.
+/// Both checks, for what is about to be handed to another program. A folder
+/// opens in a folder window and runs nothing -- unless its name ends in an id
+/// in braces, which the shell opens as the object the id stands for.
 fn handable(raw: &str) -> AppResult<PathBuf> {
-    let file = checked_file(raw)?;
+    let file = checked_item(raw)?;
+    if file.is_dir() {
+        return match file.to_string_lossy().contains('{') {
+            false => Ok(file),
+            true => Err(AppError::Other(format!(
+                "{} is not a folder this app opens",
+                file.display()
+            ))),
+        };
+    }
     openable(&file)?;
     Ok(file)
 }
@@ -165,7 +186,7 @@ pub async fn open(app: AppHandle, raw: String) -> AppResult<()> {
 pub async fn reveal(app: AppHandle, raw: String) -> AppResult<()> {
     let _ = app;
     on_worker(move || {
-        let file = checked_file(&raw)?;
+        let file = checked_item(&raw)?;
         // No type check: selecting a file in a folder window runs nothing.
         // The plugin sets COM up on this thread itself, and never takes it
         // down again; a blocking-pool thread stays in that apartment after a
@@ -363,6 +384,18 @@ mod tests {
         let dir = scratch("folder");
         let err = checked_file(&text(&dir)).unwrap_err();
         assert_ne!(err.code(), "fileMissing");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A torrent's folder is opened and shown; sharing one is refused.
+    #[test]
+    fn a_folder_is_opened_unless_its_name_is_a_shell_object() {
+        let dir = scratch("open-folder");
+        assert!(handable(&text(&dir)).is_ok());
+        assert!(shareable(&text(&dir)).is_err());
+        let object = dir.join("x.{ED7BA470-8E54-465E-825C-99712043E01C}");
+        std::fs::create_dir_all(&object).unwrap();
+        assert!(handable(&text(&object)).is_err());
         let _ = std::fs::remove_dir_all(&dir);
     }
 

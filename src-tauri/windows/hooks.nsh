@@ -58,7 +58,35 @@
   ${EndIf}
 !macroend
 
+; The app registers itself for magnet links and .torrent files when asked to
+; (`src/open_with.rs`, which this mirrors), and keeps what was there before.
+; Uninstalling puts that back, or Windows would go on starting a program that
+; is gone. After an update the app registers itself again at its next launch.
+!define TORRENT_PROGID "UniversalDownloadManager.Torrent"
+!define TORRENT_OWN_KEY "Software\UniversalDownloadManager"
+
 !macro NSIS_HOOK_PREUNINSTALL
   nsis_tauri_utils::KillProcessCurrentUser "ud-bridge.exe"
   Pop $R0
+
+  ReadRegStr $R0 HKCU "Software\Classes\magnet" "Owner"
+  ${If} $R0 == "${TORRENT_PROGID}"
+    ReadRegStr $R1 HKCU "${TORRENT_OWN_KEY}\Previous" "magnet"
+    ${If} $R1 == ""
+      DeleteRegKey HKCU "Software\Classes\magnet"
+    ${Else}
+      WriteRegStr HKCU "Software\Classes\magnet\shell\open\command" "" $R1
+      DeleteRegValue HKCU "Software\Classes\magnet" "Owner"
+    ${EndIf}
+  ${EndIf}
+
+  ReadRegStr $R0 HKCU "Software\Classes\.torrent" ""
+  ${If} $R0 == "${TORRENT_PROGID}"
+    ReadRegStr $R1 HKCU "${TORRENT_OWN_KEY}\Previous" "torrent"
+    WriteRegStr HKCU "Software\Classes\.torrent" "" $R1
+  ${EndIf}
+  DeleteRegValue HKCU "Software\Classes\.torrent\OpenWithProgids" "${TORRENT_PROGID}"
+  DeleteRegKey HKCU "Software\Classes\${TORRENT_PROGID}"
+  DeleteRegValue HKCU "Software\RegisteredApplications" "Universal Download Manager"
+  DeleteRegKey HKCU "${TORRENT_OWN_KEY}"
 !macroend

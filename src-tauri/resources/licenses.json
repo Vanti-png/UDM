@@ -184,6 +184,13 @@
       "url": "https://crates.io/crates/hex"
     },
     {
+      "name": "librqbit",
+      "version": "",
+      "license": "Apache-2.0",
+      "kind": "cargo",
+      "url": "https://crates.io/crates/librqbit"
+    },
+    {
       "name": "once_cell",
       "version": "",
       "license": "MIT OR Apache-2.0",

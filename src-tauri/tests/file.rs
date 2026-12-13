@@ -105,6 +105,7 @@ fn request(url: String, output_dir: &std::path::Path, file_name: Option<&str>) -
             page_url: Some("https://downloads.example/reports".into()),
             ..SourceContext::default()
         }),
+        torrent: None,
         file: Some(FileDownload {
             file_name: file_name.map(str::to_string),
         }),

@@ -1,17 +1,12 @@
 import { AnimatePresence, motion } from 'motion/react';
-import { Check, Clock, Download, FolderOpen, Search, Share, X } from 'lucide-react';
-import { memo, useCallback, useEffect, useState } from 'react';
+import { Check, Download, FolderOpen, Share, X } from 'lucide-react';
+import { memo, useState } from 'react';
 
-import { Button } from '@/components/ui/Button';
-import { EmptyState } from '@/components/ui/EmptyState';
 import { IconButton } from '@/components/ui/IconButton';
 import { InlineNotice } from '@/components/ui/InlineNotice';
 import { ListGroup, ROW_LINE } from '@/components/ui/ListGroup';
-import { PageHeader } from '@/components/ui/PageHeader';
 import { PlatformBadge } from '@/components/ui/PlatformBadge';
 import { SourceLink } from '@/components/ui/SourceLink';
-import { TextInput } from '@/components/ui/TextInput';
-import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { useFileActions } from '@/hooks/useFileActions';
 import { useMomentary } from '@/hooks/useMomentary';
 import { useThumbnail } from '@/hooks/useThumbnail';
@@ -23,9 +18,6 @@ import { formatBytes, formatDate } from '@/lib/format';
 import { LIST_ITEM } from '@/lib/motion';
 import * as ipc from '@/services/ipc';
 import type { AppErrorInfo, HistoryEntry } from '@/types';
-import { ClearHistoryModal } from './ClearHistoryModal';
-
-const PAGE_SIZE = 60;
 
 /** Where a row's text starts: its padding, the 72px thumbnail, the gap. */
 const TEXT_INSET = 104;
@@ -67,118 +59,22 @@ async function redownload(entry: HistoryEntry): Promise<AppErrorInfo | null> {
   }
 }
 
-/**
- * The history itself: its search, its rows, what can be done to them, and what
- * it says when there are none. It has a screen of its own (see `HistoryPage`),
- * where the search and the clear button share the screen's title bar.
- */
-export function HistoryList({ onGoHome }: { onGoHome: () => void }) {
-  const { t } = useTranslation();
-
-  const [entries, setEntries] = useState<HistoryEntry[]>([]);
-  const [total, setTotal] = useState(0);
-  const [query, setQuery] = useState('');
-  const [loading, setLoading] = useState(true);
-  const [confirmClear, setConfirmClear] = useState(false);
-
-  const debouncedQuery = useDebouncedValue(query, 220);
-
-  const refresh = useCallback(async () => {
-    setLoading(true);
-    try {
-      const [rows, count] = await Promise.all([
-        ipc.listHistory(debouncedQuery || undefined, PAGE_SIZE, 0),
-        ipc.countHistory(),
-      ]);
-      setEntries(rows);
-      setTotal(count);
-    } finally {
-      setLoading(false);
-    }
-  }, [debouncedQuery]);
-
-  useEffect(() => {
-    void refresh();
-  }, [refresh]);
-
-  // Stable, so typing in the search field does not re-render every row.
-  const remove = useCallback(async (id: number) => {
-    await ipc.deleteHistoryEntry(id);
-    setEntries((rows) => rows.filter((row) => row.id !== id));
-    setTotal((value) => Math.max(0, value - 1));
-  }, []);
-
-  // The list is read again with the search it already had. After a partial
-  // clear the rows that went leave with the same exit as a single removal;
-  // when nothing is left the group gives way to the empty state at once.
-  const cleared = () => {
-    setConfirmClear(false);
-    void refresh();
-  };
-
-  const isEmpty = !loading && entries.length === 0;
-
-  const search = (
-    <TextInput
-      value={query}
-      onChange={(event) => setQuery(event.target.value)}
-      placeholder={t('history.search')}
-      icon={<Search size={15} />}
-      aria-label={t('history.search')}
-    />
-  );
-
+/** The finished downloads, as rows. The Downloads screen brings the rest. */
+export function HistoryList({
+  entries,
+  onRemove,
+}: {
+  entries: HistoryEntry[];
+  onRemove: (id: number) => void;
+}) {
   return (
-    <>
-      <PageHeader
-        title={t('history.title')}
-        actions={
-          <>
-            <div className="w-[240px]">{search}</div>
-            {total > 0 && (
-              <Button size="sm" variant="ghost" onClick={() => setConfirmClear(true)}>
-                {t('history.clearAll')}
-              </Button>
-            )}
-          </>
-        }
-      />
-
-      {isEmpty && (
-        <EmptyState
-          icon={debouncedQuery ? Search : Clock}
-          title={debouncedQuery ? t('history.noResults', { query: debouncedQuery }) : t('history.emptyTitle')}
-          body={debouncedQuery ? undefined : t('history.emptyBody')}
-          action={
-            debouncedQuery ? (
-              <Button variant="secondary" onClick={() => setQuery('')}>
-                {t('input.clear')}
-              </Button>
-            ) : (
-              <Button variant="secondary" onClick={onGoHome}>
-                {t('downloads.goHome')}
-              </Button>
-            )
-          }
-        />
-      )}
-
-      {entries.length > 0 && (
-        <ListGroup inset={TEXT_INSET} className="relative">
-          <AnimatePresence initial={false} mode={LEAVING}>
-            {entries.map((entry) => (
-              <HistoryRow key={entry.id} entry={entry} onRemove={remove} />
-            ))}
-          </AnimatePresence>
-        </ListGroup>
-      )}
-
-      <ClearHistoryModal
-        open={confirmClear}
-        onClose={() => setConfirmClear(false)}
-        onCleared={cleared}
-      />
-    </>
+    <ListGroup inset={TEXT_INSET} className="relative">
+      <AnimatePresence initial={false} mode={LEAVING}>
+        {entries.map((entry) => (
+          <HistoryRow key={entry.id} entry={entry} onRemove={onRemove} />
+        ))}
+      </AnimatePresence>
+    </ListGroup>
   );
 }
 
@@ -228,6 +124,8 @@ const HistoryRow = memo(function HistoryRow({
   // it is gone moves the row to the state it should already have been in. Any
   // other refusal leaves the file where it is and says which press failed.
   const exists = entry.fileExists && file.problem !== 'missing';
+  // A torrent of several files, which no chat takes as one.
+  const isFolder = entry.platform === 'torrent' && !entry.container;
 
   const main = (
     <>
@@ -261,7 +159,7 @@ const HistoryRow = memo(function HistoryRow({
               {formatDate(entry.createdAt, language)}
             </span>
             <span>{entry.qualityLabel}</span>
-            <span>{entry.container.toUpperCase()}</span>
+            {entry.container && <span>{entry.container.toUpperCase()}</span>}
             {entry.fileSize != null && <span>{formatBytes(entry.fileSize)}</span>}
           </span>
         ) : (
@@ -349,7 +247,7 @@ const HistoryRow = memo(function HistoryRow({
         <div className={quiet}>
           {/* Share comes first, so the buttons that were here before keep
               their places. */}
-          {exists && (
+          {exists && !isFolder && (
             <IconButton
               icon={<Share size={15} />}
               label={t('downloads.share')}

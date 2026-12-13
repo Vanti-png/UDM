@@ -499,12 +499,14 @@ impl Response {
             error: None,
             preview: None,
             file: None,
+            torrent: None,
         }
     }
 
     /// The answer to a probe of a file the app can fetch.
     pub fn file(status: HostStatus, file: FilePreview) -> Self {
         Self {
+            torrent: None,
             file: Some(file),
             ..Self::ok(status)
         }
@@ -529,6 +531,7 @@ impl Response {
             }),
             preview: None,
             file: None,
+            torrent: None,
         }
     }
 }

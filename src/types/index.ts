@@ -20,6 +20,7 @@ export type PlatformId =
   | 'soundcloud'
   | 'spotify'
   | 'direct'
+  | 'torrent'
   | 'generic'
   | 'unknown';
 
@@ -163,6 +164,34 @@ export interface DownloadRequest {
    * Mode, quality and container mean nothing then.
    */
   file?: FileDownload | null;
+  /**
+   * Set when `url` is a magnet link, or the path or the address of a
+   * `.torrent` file.
+   */
+  torrent?: TorrentDownload | null;
+}
+
+/** Which torrent, and how much of it. See `DownloadRequest.torrent`. */
+export interface TorrentDownload {
+  /** Finds the copy the backend kept when the files were listed. */
+  infoHash: string | null;
+  /** The files to take, by `TorrentFile.index`; null takes all of them. */
+  onlyFiles: number[] | null;
+}
+
+export interface TorrentFile {
+  index: number;
+  /** Its path inside the torrent, with forward slashes. */
+  path: string;
+  size: number;
+}
+
+/** What a torrent holds, before any of it is downloaded. */
+export interface TorrentInfo {
+  infoHash: string;
+  name: string;
+  totalSize: number;
+  files: TorrentFile[];
 }
 
 /** How a plain file is saved. See `DownloadRequest.file`. */
@@ -658,9 +687,13 @@ export interface Settings {
   connectionsPerDownload: number;
   /** The whole app's download speed cap in KB/s; 0 is no cap. */
   speedLimitKbps: number;
+  /** Windows opens magnet links and .torrent files with this app. */
+  handleTorrentLinks: boolean;
 
   // Appearance
   theme: ThemePreference;
+  /** The accent colour, as `#rrggbb`. */
+  accent: string;
   language: LanguageCode;
   reduceMotion: boolean;
   showAnimatedBackground: boolean;
@@ -684,7 +717,7 @@ export interface Settings {
   // Hotkeys, stored as accelerator strings ("Ctrl+Shift+D").
   hotkeys: Record<HotkeyAction, string>;
 
-  /** Set once the welcome screen has been dismissed. */
+  /** Set once the setup wizard has been finished or skipped. */
   onboardingComplete: boolean;
 }
 
@@ -692,7 +725,6 @@ export type HotkeyAction =
   | 'pasteUrl'
   | 'download'
   | 'openDownloads'
-  | 'openHistory'
   | 'openSettings';
 
 export type ToolKind = 'engine' | 'ffmpeg' | 'jsRuntime';

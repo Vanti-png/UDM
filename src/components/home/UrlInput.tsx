@@ -1,12 +1,13 @@
 import { AnimatePresence, motion } from 'motion/react';
-import { ClipboardPaste, CornerDownLeft, X } from 'lucide-react';
+import { ClipboardPaste, CornerDownLeft, Magnet, X } from 'lucide-react';
 import { forwardRef, useEffect, useId, useImperativeHandle, useRef, useState } from 'react';
 
+import { IconButton } from '@/components/ui/IconButton';
 import { Spinner } from '@/components/ui/Spinner';
 import { useTranslation } from '@/i18n';
 import { cn } from '@/lib/cn';
 import { T } from '@/lib/motion';
-import { isProbablyUrl, normalizeUrl } from '@/lib/url';
+import { normalizeSource } from '@/lib/torrent';
 
 interface UrlInputProps {
   value: string;
@@ -14,6 +15,8 @@ interface UrlInputProps {
   onSubmit: (url: string) => void;
   onClear: () => void;
   onPaste: () => void;
+  /** Choose a `.torrent` file on this computer. */
+  onOpenTorrent: () => void;
   analyzing: boolean;
 }
 
@@ -23,7 +26,7 @@ export interface UrlInputHandle {
 }
 
 export const UrlInput = forwardRef<UrlInputHandle, UrlInputProps>(function UrlInput(
-  { value, onChange, onSubmit, onClear, onPaste, analyzing },
+  { value, onChange, onSubmit, onClear, onPaste, onOpenTorrent, analyzing },
   ref,
 ) {
   const { t } = useTranslation();
@@ -43,11 +46,11 @@ export const UrlInput = forwardRef<UrlInputHandle, UrlInputProps>(function UrlIn
     if (!value) setTouched(false);
   }, [value]);
 
-  const invalid = touched && value.trim().length > 0 && !isProbablyUrl(value);
+  const invalid = touched && value.trim().length > 0 && normalizeSource(value) === null;
   const hint = invalid ? t('input.invalid') : undefined;
 
   const submit = () => {
-    const normalized = normalizeUrl(value);
+    const normalized = normalizeSource(value);
     if (!normalized) {
       setTouched(true);
       return;
@@ -130,6 +133,14 @@ export const UrlInput = forwardRef<UrlInputHandle, UrlInputProps>(function UrlIn
               </motion.button>
             )}
           </AnimatePresence>
+
+          {value.trim().length === 0 && (
+            <IconButton
+              icon={<Magnet size={15} />}
+              label={t('torrent.openFile')}
+              onClick={onOpenTorrent}
+            />
+          )}
 
           {value.trim().length === 0 ? (
             <button

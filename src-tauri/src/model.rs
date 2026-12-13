@@ -22,6 +22,7 @@ pub enum PlatformId {
     Soundcloud,
     Spotify,
     Direct,
+    Torrent,
     Generic,
     Unknown,
 }
@@ -42,6 +43,7 @@ impl PlatformId {
             Self::Soundcloud => "SoundCloud",
             Self::Spotify => "Spotify",
             Self::Direct => "Direct file",
+            Self::Torrent => "Torrent",
             Self::Generic => "Web page",
             Self::Unknown => "Unknown",
         }
@@ -63,6 +65,7 @@ impl PlatformId {
             Self::Soundcloud => "soundcloud",
             Self::Spotify => "spotify",
             Self::Direct => "direct",
+            Self::Torrent => "torrent",
             Self::Generic => "web",
             Self::Unknown => "media",
         }
@@ -339,6 +342,22 @@ pub struct DownloadRequest {
     /// clipboard, is. `mode`, `quality` and `container` mean nothing then.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub file: Option<FileDownload>,
+    /// Set when `url` is a magnet link, or the path or the address of a
+    /// `.torrent` file. What the link alone says then is not used either.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub torrent: Option<TorrentDownload>,
+}
+
+/// Which torrent, and how much of it. See `DownloadRequest::torrent`.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct TorrentDownload {
+    /// Finds the copy kept when its files were listed.
+    #[serde(default)]
+    pub info_hash: Option<String>,
+    /// The files to take, by their place in the torrent. `None` takes all.
+    #[serde(default)]
+    pub only_files: Option<Vec<usize>>,
 }
 
 /// How a plain file is to be saved. See `DownloadRequest::file`.

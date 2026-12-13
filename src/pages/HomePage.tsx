@@ -1,5 +1,7 @@
 import { AnimatePresence, motion } from 'motion/react';
+import { getCurrentWebview } from '@tauri-apps/api/webview';
 import { readText } from '@tauri-apps/plugin-clipboard-manager';
+import { open as openDialog } from '@tauri-apps/plugin-dialog';
 import { RotateCcw } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
@@ -27,10 +29,11 @@ import {
   pickedPositions,
 } from '@/lib/gallerySelection';
 import { COLLAPSE, FADE, RISE, T, rise } from '@/lib/motion';
-import { normalizeUrl } from '@/lib/url';
+import { isTorrentSource, normalizeSource } from '@/lib/torrent';
 import type { SettingsSection } from '@/pages/SettingsPage';
 import * as ipc from '@/services/ipc';
 import { useAnalysisStore } from '@/stores/useAnalysisStore';
+import { offerTorrent } from '@/stores/useNewDownloadStore';
 import { useToolsStore } from '@/stores/useToolsStore';
 import type { AppErrorInfo, DownloadRequest, Settings } from '@/types';
 
@@ -120,6 +123,13 @@ export function HomePage({
 
   const startAnalysis = useCallback(
     (target: string) => {
+      // A torrent is not analysed: its files are listed in the New download
+      // dialog, and the field is done with it.
+      if (isTorrentSource(target)) {
+        reset();
+        offerTorrent(target);
+        return;
+      }
       // Discovery runs a subprocess per tool and takes about a second, and
       // refusing a link during it threw away the paste that prompted it. The
       // link is kept instead, and analysed the moment the engine reports in.
@@ -138,7 +148,7 @@ export function HomePage({
         outputDir: null,
       });
     },
-    [analyze, engineUnknown, settings.defaultContainer, settings.defaultMode, settings.defaultQuality],
+    [analyze, engineUnknown, reset, settings.defaultContainer, settings.defaultMode, settings.defaultQuality],
   );
 
   // An analysis that failed only because the engine was missing is retried the
@@ -173,7 +183,7 @@ export function HomePage({
   const pasteFromClipboard = useCallback(async () => {
     try {
       const text = await readText();
-      const normalized = text ? normalizeUrl(text) : null;
+      const normalized = text ? normalizeSource(text) : null;
       if (!normalized) return;
       setUrl(normalized);
       startAnalysis(normalized);
@@ -206,7 +216,7 @@ export function HomePage({
 
       const text =
         event.dataTransfer?.getData('text/uri-list') || event.dataTransfer?.getData('text/plain');
-      const normalized = text ? normalizeUrl(text.split('\n')[0] ?? '') : null;
+      const normalized = text ? normalizeSource(text.split('\n')[0] ?? '') : null;
       if (!normalized) return;
 
       setUrl(normalized);
@@ -224,6 +234,26 @@ export function HomePage({
       window.removeEventListener('drop', onDrop);
     };
   }, [setUrl, startAnalysis]);
+
+  // A dropped file comes as an event of its own, with its path.
+  useEffect(() => {
+    const pending = getCurrentWebview().onDragDropEvent((event) => {
+      if (event.payload.type !== 'drop') return;
+      event.payload.paths.filter(isTorrentSource).forEach(offerTorrent);
+    });
+    return () => {
+      void pending.then((unlisten) => unlisten());
+    };
+  }, []);
+
+  const openTorrentFile = async () => {
+    const selected = await openDialog({
+      multiple: true,
+      directory: false,
+      filters: [{ name: 'Torrent', extensions: ['torrent'] }],
+    });
+    selected?.forEach(offerTorrent);
+  };
 
   const buildRequest = (): DownloadRequest | null => {
     if (!metadata) return null;
@@ -341,6 +371,7 @@ export function HomePage({
           onSubmit={startAnalysis}
           onClear={clearAll}
           onPaste={pasteFromClipboard}
+          onOpenTorrent={() => void openTorrentFile()}
           // A held link is already on its way as far as the user is concerned,
           // so the field says so rather than sitting there looking ignored.
           analyzing={phase === 'analyzing' || heldTarget !== null}

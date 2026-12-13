@@ -1,4 +1,4 @@
-import { File, Globe, Link, type LucideIcon } from 'lucide-react';
+import { File, Globe, Link, Magnet, type LucideIcon } from 'lucide-react';
 
 import { cn } from '@/lib/cn';
 import { platformPresentation } from '@/lib/platforms';
@@ -21,6 +21,7 @@ const SIZES = {
 /** What stands in for a logo where there is no platform to have one. */
 const NEUTRAL_ICON: Partial<Record<PlatformId, LucideIcon>> = {
   direct: File,
+  torrent: Magnet,
   generic: Globe,
   unknown: Link,
 };

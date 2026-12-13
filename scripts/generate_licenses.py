@@ -118,6 +118,7 @@ CRATE_LICENSES = {
     "base64": "MIT OR Apache-2.0",
     "urlencoding": "MIT",
     "once_cell": "MIT OR Apache-2.0",
+    "librqbit": "Apache-2.0",
     "regex": "MIT OR Apache-2.0",
     "chrono": "MIT OR Apache-2.0",
     "os_info": "MIT",

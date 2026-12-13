@@ -2,6 +2,7 @@ import { open as openDialog } from '@tauri-apps/plugin-dialog';
 import { Clipboard, Download, Globe } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
+import { TorrentDialog } from '@/components/downloads/TorrentDialog';
 import { Button } from '@/components/ui/Button';
 import { InlineNotice } from '@/components/ui/InlineNotice';
 import { Modal } from '@/components/ui/Modal';
@@ -9,6 +10,7 @@ import { TextInput } from '@/components/ui/TextInput';
 import { errorCopy, useTranslation } from '@/i18n';
 import { cn } from '@/lib/cn';
 import { formatBytes, truncateMiddle } from '@/lib/format';
+import { isTorrentSource } from '@/lib/torrent';
 import { displayHost } from '@/lib/url';
 import * as ipc from '@/services/ipc';
 import { useNewDownloadStore, type PendingFile } from '@/stores/useNewDownloadStore';
@@ -41,8 +43,11 @@ export function NewDownloadDialog({ onQueued }: NewDownloadDialogProps) {
 
   const file = current ?? last;
   if (!file || !settings) return null;
+  // A download the browser captured can be a torrent by its name alone.
+  const isTorrent = isTorrentSource(file.url) || /\.torrent$/i.test(file.fileName ?? '');
+  const Dialog = isTorrent ? TorrentDialog : FileDialog;
   return (
-    <FileDialog
+    <Dialog
       key={file.id}
       file={file}
       open={current !== null}

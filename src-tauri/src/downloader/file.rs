@@ -275,7 +275,7 @@ pub fn provisional_label(request: &DownloadRequest) -> String {
 /// The history row of a finished file. A file has no media to describe, so
 /// this is the few fields a row shows: its name, where it came from and the
 /// site that served it.
-fn metadata_for(request: &DownloadRequest, saved_name: &str) -> MediaMetadata {
+pub(super) fn metadata_for(request: &DownloadRequest, saved_name: &str) -> MediaMetadata {
     let host = reqwest::Url::parse(&request.url)
         .ok()
         .and_then(|url| url.host_str().map(str::to_string));
@@ -706,6 +706,7 @@ mod tests {
             entry: None,
             audio_language: None,
             source: None,
+            torrent: None,
             file: Some(crate::model::FileDownload {
                 file_name: name.map(str::to_string),
             }),

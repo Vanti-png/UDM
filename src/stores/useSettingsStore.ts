@@ -2,6 +2,7 @@ import { getCurrentWindow, Theme } from '@tauri-apps/api/window';
 import { MotionGlobalConfig } from 'motion/react';
 import { create } from 'zustand';
 
+import { applyAccent } from '@/lib/accent';
 import { detectSystemLanguage, setLanguage } from '@/i18n';
 import * as ipc from '@/services/ipc';
 import type { Settings, ThemePreference } from '@/types';
@@ -21,6 +22,7 @@ interface SettingsState {
 function applySideEffects(settings: Settings) {
   setLanguage(settings.language);
   applyTheme(settings.theme);
+  applyAccent(settings.accent);
   applyMotion(settings);
 }
 
@@ -74,6 +76,8 @@ export function applyTheme(preference: ThemePreference) {
   const setClass = (dark: boolean) => {
     root.classList.toggle('dark', dark);
     root.style.colorScheme = dark ? 'dark' : 'light';
+    // Its readable shade is not the same on a dark page as on a light one.
+    applyAccent();
   };
 
   // The native title bar is painted by Windows, not by this stylesheet, so it

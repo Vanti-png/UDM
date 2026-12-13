@@ -85,8 +85,17 @@ extension talks to.
   to a video page is offered on Home instead.
 - **Downloads any file**, not just media: archives, installers, disk images,
   documents. Named the way the server names it, with no analysis.
+- **Downloads torrents.** Paste or copy a magnet link, or open a `.torrent`
+  file: the New download dialog lists what is in it and lets you leave files
+  out. A stopped one carries on from what it has. The parts you have are shared
+  with others while it downloads, as the protocol expects, and sharing stops
+  when the download does. Windows can open both with the app (Settings ->
+  General). With a proxy set, torrents are refused rather than sent around it.
 - **Queues** as many downloads as you like, with a configurable number running
   at once, and survives a restart.
+
+The first launch walks through the look of the app -- language, theme and accent
+colour --, installing the two tools, and the preferences worth asking about.
 
 ### As a media downloader
 
@@ -99,7 +108,8 @@ extension talks to.
 - **Downloads photos, not just videos** -- Instagram photos and carousels, X
   photos, TikTok photo posts, Reddit images and galleries, and Pinterest pins,
   each at the largest size the platform publishes.
-- **Keeps a history** with the file, its size, and a one-click re-download.
+- **Keeps a history** under the queue, in Downloads, with the file, its size,
+  and a one-click re-download.
 - **Converts files you already have** into twelve video containers, twelve
   audio formats, animated GIF or nine picture formats. With the "Original"
   quality, when the target container can already hold the streams, it
@@ -138,11 +148,11 @@ src/                     React front end
   components/home/       Analyse, preview and download options
   components/downloads/  Queue cards, the New download dialog, the detail
                          window and its segment map
-  components/history/    History rows, clearing it, recent downloads
+  components/history/    Finished downloads: their rows, clearing them, recent ones
   components/editor/     The editor's preview, timeline and inspector
   components/settings/   Tool cards, hotkey recorder, browser link
   components/convert/    Conversion job rows
-  pages/                 Home, Downloads, Editor, Convert, History, Settings, About
+  pages/                 Home, Downloads, Editor, Convert, Settings, About
   stores/                Zustand stores (settings, queue, convert, editor,
                          tools, analysis, new downloads, update)
   services/ipc.ts        The only place that calls `invoke`
@@ -157,10 +167,12 @@ src-tauri/src/           Rust core
     segmented.rs         the multi-connection fetcher and its segment map
     limiter.rs           the speed caps (token buckets)
     file.rs              plain files: probing, naming, saving
+    torrent.rs           magnet links and .torrent files
     engine_dl.rs         HLS/DASH and sites handed to yt-dlp
     control.rs           pause, cancel and the download's own cap
   queue.rs               Scheduling, retries, persistence, progress events
   clipboard.rs           Watching the clipboard for copied links
+  open_with.rs           Magnet links and .torrent files opened from Windows
   ffmpeg.rs              Merging and conversion during a download
   converter.rs           Probing and converting files already on disk
   export.rs              The editor's cuts, joined into one file
@@ -259,7 +271,7 @@ never write over their source.
 
 ## Development
 
-Requirements: Windows 10/11, Node 22.12+, Rust 1.82+ and the MSVC build tools.
+Requirements: Windows 10/11, Node 22.12+, Rust 1.88+ and the MSVC build tools.
 
 ```bash
 npm install
@@ -410,11 +422,13 @@ cache/         thumbnails, bounded by the configured cache limit
 temp/          in-flight downloads and their segment maps; a finished file
                is moved out
 logs/          app.log and error.log, rotated by size
+torrents/      the .torrent files of recent torrents, and the peers last known
 bridge/        the browser link's state, its inbox, and the sessions it lends,
                sealed with DPAPI
 ```
 
-Downloads themselves go to your own Downloads folder by default.
+Downloads themselves go to your own Downloads folder by default. A torrent is
+put together there too, in a hidden `.udm-...` folder beside where it will go.
 
 ## Privacy
 
@@ -422,6 +436,11 @@ No account, no ads, no analytics, no telemetry. Links are resolved by tools
 running on this machine, and the only network requests made are to the source
 itself, to GitHub when you ask for the two tools, and to GitHub to ask whether
 a newer build exists.
+
+A torrent is the exception by its nature: while one is being read or
+downloaded, the people sharing it, its trackers and the public directory that
+finds them all see your IP address. The connection is closed two minutes after
+the last one ends.
 
 The clipboard is read only when its contents change and only while clipboard
 monitoring is on; nothing read from it leaves the machine. A download taken
