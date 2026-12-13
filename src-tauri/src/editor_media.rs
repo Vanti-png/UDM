@@ -941,11 +941,11 @@ impl Peaks {
             rest = tail;
         }
 
-        let mut pairs = rest.chunks_exact(2);
-        for pair in pairs.by_ref() {
-            self.record(i16::from_le_bytes([pair[0], pair[1]]));
+        let (pairs, odd) = rest.as_chunks::<2>();
+        for pair in pairs {
+            self.record(i16::from_le_bytes(*pair));
         }
-        if let [odd] = pairs.remainder() {
+        if let [odd] = odd {
             self.carry = Some(*odd);
         }
     }
