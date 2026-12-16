@@ -74,7 +74,11 @@ class SheetWindow(private val activity: MainActivity) {
         closeWhenAnswered = false
         apply()
         claimBack()
-        if (!pageReady) showWaiting()
+        // The WebView goes on showing what it last drew, the whole app, until
+        // the page has answered: held back till then, so that no moment of it
+        // gets between the app underneath and the panel.
+        webView?.alpha = 0f
+        showWaiting(if (pageReady) WARM_WAIT_MS else 0L)
         tellPage()
     }
 
@@ -87,7 +91,7 @@ class SheetWindow(private val activity: MainActivity) {
         isOpen = false
         leaving = false
         back.isEnabled = false
-        hideWaiting()
+        show()
         apply()
         tellPage()
     }
@@ -107,6 +111,7 @@ class SheetWindow(private val activity: MainActivity) {
     fun attach(view: WebView) {
         webView = view
         pageReady = false
+        if (isOpen) view.alpha = 0f
         view.addJavascriptInterface(Shell(), "UdShell")
         apply()
     }
@@ -114,7 +119,7 @@ class SheetWindow(private val activity: MainActivity) {
     /** The page has drawn itself and has come for the shared link. */
     fun onPageReady() {
         pageReady = true
-        hideWaiting()
+        reveal()
         // The last callback added is asked first, and Tauri's own arrived after
         // this one when the app was started by a share.
         if (isOpen) claimBack()
@@ -211,6 +216,24 @@ class SheetWindow(private val activity: MainActivity) {
         activity.findViewById<View>(android.R.id.content)?.let { ViewCompat.requestApplyInsets(it) }
     }
 
+    /** Shows the page once what it has just changed is really drawn. */
+    private fun reveal() {
+        val page = webView ?: return
+        page.postVisualStateCallback(
+            0,
+            object : WebView.VisualStateCallback() {
+                override fun onComplete(requestId: Long) = show()
+            },
+        )
+        // It is not promised to come for a page that is not on screen.
+        page.postDelayed({ show() }, REVEAL_BY_MS)
+    }
+
+    private fun show() {
+        webView?.alpha = 1f
+        hideWaiting()
+    }
+
     private fun claimBack() {
         back.remove()
         back.isEnabled = true
@@ -229,7 +252,7 @@ class SheetWindow(private val activity: MainActivity) {
      * two: a share that seems to do nothing is pressed again. It sits in the
      * window's root, since the WebView replaces the content view when it comes.
      */
-    private fun showWaiting() {
+    private fun showWaiting(delay: Long) {
         if (waiting != null) return
         val density = activity.resources.displayMetrics.density
         val radius = 24 * density
@@ -239,6 +262,11 @@ class SheetWindow(private val activity: MainActivity) {
                 cornerRadii = floatArrayOf(radius, radius, radius, radius, 0f, 0f, 0f, 0f)
             }
             isClickable = true
+            // An app that was already running is ready before this would be seen.
+            if (delay > 0) {
+                alpha = 0f
+                animate().alpha(1f).setStartDelay(delay).setDuration(120)
+            }
             addView(
                 ProgressBar(activity),
                 FrameLayout.LayoutParams(
@@ -263,6 +291,11 @@ class SheetWindow(private val activity: MainActivity) {
         val card = waiting ?: return
         waiting = null
         (card.parent as? ViewGroup)?.removeView(card)
+    }
+
+    private companion object {
+        const val WARM_WAIT_MS = 350L
+        const val REVEAL_BY_MS = 600L
     }
 
     /** `window.UdShell`: what the page has to know before it first draws. */

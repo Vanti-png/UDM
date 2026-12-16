@@ -21,6 +21,7 @@ class MainActivity : TauriActivity() {
     // the one that first started it: a link long since dealt with. A new share
     // that brought the app back comes through onNewIntent.
     if (savedInstanceState == null) SharedText.receive(intent)
+    intent = plainStart()
     // The first one added is the last one asked, so this is what is left when
     // nothing in the app has any use for Back. Left to Android, an app that was
     // started by a share would be closed by it, and its downloads with it.
@@ -39,8 +40,16 @@ class MainActivity : TauriActivity() {
     // Before super, which lets BridgePlugin tell the page to come and take it.
     SharedText.receive(intent)
     if (SharedText.waiting) sheet.open() else sheet.expand()
-    super.onNewIntent(intent)
+    super.onNewIntent(plainStart())
   }
+
+  /**
+   * What Tauri is told the activity was started with. Given the share itself it
+   * reads the text a second time, as an address to open, and takes the
+   * activity's id from extras that are another app's. The share is ours, and
+   * SharedText has it by now.
+   */
+  private fun plainStart() = Intent(Intent.ACTION_MAIN).setClass(this, MainActivity::class.java)
 
   override fun onResume() {
     super.onResume()

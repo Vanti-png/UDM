@@ -3,8 +3,8 @@
  *
  * On a disc of radius R, seams are R/10 wide and centred on lines tangent to a
  * circle of R/3; the channel is |x| < 23R/60. Coordinates are for R = 20 about
- * (24, 24). Keep in sync with scripts/generate_icon.py, extension/make-icons.mjs
- * and extension/welcome.html.
+ * (24, 24). Keep in sync with scripts/generate_icon.py, extension/make-icons.mjs,
+ * extension/welcome.html and, on Android, ic_launcher_monochrome.xml.
  */
 const LOGO_COLOR = '#ff4000';
 

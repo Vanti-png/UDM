@@ -25,11 +25,19 @@ LINK = "https://raw.githubusercontent.com/mdn/learning-area/main/html/multimedia
 apk, out = sys.argv[1], pathlib.Path(sys.argv[2])
 out.mkdir(parents=True, exist_ok=True)
 failures: list[str] = []
+# An emulator that has stopped answering must not hold the job until its limit.
+ADB_TIMEOUT = 60
 step = 0
 
 
 def adb(*args: str, check: bool = True) -> str:
-    result = subprocess.run(["adb", *args], capture_output=True, text=True, errors="replace")
+    try:
+        result = subprocess.run(
+            ["adb", *args], capture_output=True, text=True, errors="replace", timeout=ADB_TIMEOUT
+        )
+    except subprocess.TimeoutExpired:
+        print(f"      (no answer to: adb {' '.join(args)})", flush=True)
+        return ""
     if check and result.returncode != 0:
         raise SystemExit(f"adb {' '.join(args)}\n{result.stdout}{result.stderr}")
     return result.stdout
@@ -42,7 +50,15 @@ def shell(command: str) -> str:
 def shot(name: str) -> None:
     global step
     step += 1
-    data = subprocess.run(["adb", "exec-out", "screencap", "-p"], capture_output=True).stdout
+    try:
+        data = subprocess.run(
+            ["adb", "exec-out", "screencap", "-p"], capture_output=True, timeout=ADB_TIMEOUT
+        ).stdout
+    except subprocess.TimeoutExpired:
+        data = b""
+    if not data:
+        print(f"      (no screenshot of {name})", flush=True)
+        return
     (out / f"{step:02}-{name}.png").write_bytes(data)
 
 
@@ -107,13 +123,17 @@ def underneath() -> None:
 
 
 def panel_up(when: str) -> None:
-    expect(resumed() == PACKAGE, f"{when}: the panel is in front")
+    front = resumed()
+    expect(front == PACKAGE, f"{when}: the panel is in front (found {front or 'nothing'})")
     expect(visible(BENEATH), f"{when}: the app underneath still shows")
 
 
 try:
     adb("install", "-r", apk)
     adb("logcat", "-c")
+    # Written as it happens, so that it is there however the run ends.
+    log_file = open(out / "logcat.txt", "wb")
+    logcat = subprocess.Popen(["adb", "logcat", "-v", "time"], stdout=log_file)
 
     # 1. The app is not running, and has never been opened.
     underneath()
@@ -187,10 +207,11 @@ try:
     shell(f"monkey -p {PACKAGE} -c android.intent.category.LAUNCHER 1")
     time.sleep(3)
     shot("launcher-after-home")
-    expect(not visible(BENEATH) and find("Settings") is not None, "the app opens whole after Home")
+    expect(resumed() == PACKAGE and not visible(BENEATH), "the app opens whole after Home")
 finally:
-    log = adb("logcat", "-d", check=False)
-    (out / "logcat.txt").write_text(log, encoding="utf-8")
+    logcat.terminate()
+    log_file.close()
+    log = (out / "logcat.txt").read_text(encoding="utf-8", errors="replace")
     (out / "windows.txt").write_text(shell("dumpsys window windows"), encoding="utf-8")
     (out / "activities.txt").write_text(shell("dumpsys activity activities"), encoding="utf-8")
 
