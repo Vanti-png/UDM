@@ -1,3 +1,5 @@
 {
-  "default": "icon-source-flat.png"
+  "default": "icon-source-flat.png",
+  "bg_color": "#1D1B23",
+  "android_fg": "icon-source-fg.png"
 }

@@ -1,6 +1,6 @@
 # Universal Download Manager
 
-A download manager for Windows, in the spirit of Internet Download Manager and
+A download manager for Windows and Android, in the spirit of Internet Download Manager and
 Free Download Manager. It splits large files over several connections, caps
 the speed for the whole app or for one download, takes over the downloads your
 browser starts, watches the clipboard for links, and also reads media pages --
@@ -26,6 +26,17 @@ The app updates itself from this fork's own releases (`REPOSITORY` in
 `src-tauri/src/updater.rs` is `Vanti-png/UDM`), never from the upstream
 project, whose builds lack the features below. Each kind of install fetches
 the same kind of installer. See [Publishing a release](#publishing-a-release).
+
+### Android
+
+Android 7.0 or newer. Every run of the [Android workflow](https://github.com/Vanti-png/UDM/actions/workflows/android.yml)
+leaves three APKs; a phone from the last several years wants the `arm64` one.
+Open it on the phone and allow installs from that source when Android asks.
+
+To download from another app, press **Share** there and pick **UDM**. A panel
+opens over that app, not in its place: choose the quality, press Download, and
+it goes away again while the download carries on in the background. Files land
+in `Download/Universal Download Manager`.
 
 ### The browser extension
 
@@ -228,9 +239,28 @@ reads the text only when the count moves -- opening the clipboard to poll it
 would make other programs' copies fail. A copied file link brings the window
 forward with the New download dialog; a page link is offered on Home.
 
+### The phone app
+
+The phone runs the same Rust core and the same interface. What differs is in
+`src-tauri/src/android.rs`, the Kotlin classes in `src-tauri/gen/android` and
+the `IS_MOBILE` branches of the front end.
+
+- **The share panel.** The app has one activity, because the Rust core lives
+  with its WebView, and `SheetWindow.kt` gives its window two shapes. Its theme
+  is translucent; while the whole app is up that is turned off. A shared link
+  turns it back on, and the page, asking `window.UdShell` (`src/lib/sheet.ts`),
+  draws only `ShareSheet.tsx` over whatever is underneath. Closing the panel
+  sends the app to the back, which returns to the app the link came from.
+- **Tools.** Android refuses to run a file an app has downloaded, so Python,
+  FFmpeg, ffprobe and QuickJS ship inside the APK as native libraries, packaged
+  by [youtubedl-android](https://github.com/JunkFood02/youtubedl-android).
+  yt-dlp is a Python program, so it is still fetched on request.
+- **Background.** A foreground service runs while anything is downloading or
+  converting; without it Android freezes the app once it leaves the screen.
+
 ### Two external tools
 
-Neither is bundled. Both are fetched once, on request, into the app's own data
+On Windows neither is bundled. Both are fetched once, on request, into the app's own data
 directory -- and a copy already on your `PATH` is preferred over downloading
 anything.
 
@@ -293,6 +323,23 @@ npm run test:online    # network tests (installs the engine, downloads real file
 npm run lint:rust      # clippy, warnings denied
 node --test scripts/extension/   # the browser extension's tests
 ```
+
+### Building for Android
+
+`.github/workflows/android.yml` builds the APKs on GitHub for every pull
+request and every push to an `android-*` branch, and then shares a link to the
+app on an emulator (`scripts/android/share_panel.py`); the screenshots are kept
+with the run. They are signed with the key in the repository's
+`ANDROID_KEYSTORE_BASE64` and `ANDROID_KEYSTORE_PASSWORD` secrets: a PKCS #12
+file with the alias `udm`. Keep a copy of it, since an APK signed with another
+key cannot update an installed one. Without the secrets each build is signed
+with a key of its own.
+
+To build on your own machine, `npm run android:build` needs JDK 17, the Android
+SDK with NDK r29 and the Rust targets `aarch64-linux-android`,
+`armv7-linux-androideabi` and `x86_64-linux-android`, with `JAVA_HOME`,
+`ANDROID_HOME` and `NDK_HOME` set. `npm run test:python` tests the DNS fallback
+the phone app loads into yt-dlp.
 
 ### Publishing a release
 
@@ -393,7 +440,8 @@ node scripts/drive-ui.mjs text
 
 `scripts/ui-preview/` runs the interface in a browser against a stand-in
 backend (`npx vite --config scripts/ui-preview/vite.config.mjs`); its
-`__UD_MOCK__` console object can hand over a download or copy a link.
+`__UD_MOCK__` console object can hand over a download or copy a link. Add
+`?platform=android` for the phone, and `&share=<link>` for its share panel.
 
 ### Generated assets
 

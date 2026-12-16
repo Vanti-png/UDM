@@ -19,6 +19,7 @@ import { cn } from '@/lib/cn';
 import { decodeQuality, encodeQuality } from '@/lib/downloadOptions';
 import { truncateMiddle } from '@/lib/format';
 import { FADE } from '@/lib/motion';
+import { IS_MOBILE } from '@/lib/platform';
 import { useSettingsStore } from '@/stores/useSettingsStore';
 import { useToolsStore } from '@/stores/useToolsStore';
 import type { DownloadMode, LanguageCode, Settings, ThemePreference, ToolKind } from '@/types';
@@ -30,14 +31,19 @@ const STEPS = ['look', 'tools', 'preferences'] as const;
 /** What each step is called, said over its rows. */
 const HEADINGS = {
   look: { title: 'welcome.title', body: 'welcome.subtitle' },
-  tools: { title: 'wizard.toolsTitle', body: 'wizard.toolsBody' },
+  // FFmpeg comes inside the phone app, so there is the one tool left.
+  tools: IS_MOBILE
+    ? { title: 'wizard.toolsTitleMobile', body: 'wizard.toolsBodyMobile' }
+    : { title: 'wizard.toolsTitle', body: 'wizard.toolsBody' },
   preferences: { title: 'wizard.preferencesTitle', body: 'wizard.preferencesBody' },
 } as const satisfies Record<(typeof STEPS)[number], { title: TranslationKey; body: TranslationKey }>;
 
-const TOOLS = [
+const ALL_TOOLS = [
   { id: 'engine', title: 'settings.engine', hint: 'wizard.engineHint' },
   { id: 'ffmpeg', title: 'settings.ffmpeg', hint: 'wizard.ffmpegHint' },
 ] as const satisfies readonly { id: ToolKind; title: TranslationKey; hint: TranslationKey }[];
+
+const TOOLS = ALL_TOOLS.filter(({ id }) => !IS_MOBILE || id === 'engine');
 
 /**
  * The first launch: how the app looks, the two tools it works with, and the
@@ -62,7 +68,7 @@ export function SetupWizard({ settings, onFinish }: { settings: Settings; onFini
   const next = () => (last ? onFinish() : setIndex(index + 1));
 
   return (
-    <div className="fixed inset-0 z-[700] flex overflow-y-auto bg-bg p-8">
+    <div className={cn('fixed inset-0 z-[700] flex overflow-y-auto bg-bg', IS_MOBILE ? 'px-4 py-6' : 'p-8')}>
       {/* Centred by its margins rather than by the container, so that on a
           short screen the top stays reachable instead of being cut off. */}
       <div className="m-auto w-full max-w-[520px]">
@@ -255,15 +261,18 @@ function PreferencesStep({ settings, update }: { settings: Settings; update: Upd
   return (
     <div className="flex flex-col gap-4">
       <ListGroup>
-        <SettingRow
-          title={t('settings.downloadDir')}
-          description={<span title={settings.downloadDir}>{truncateMiddle(settings.downloadDir, 46)}</span>}
-          control={
-            <Button size="sm" variant="secondary" onClick={() => void pickFolder()}>
-              {t('settings.browse')}
-            </Button>
-          }
-        />
+        {/* Android has no folder picker that yields a writable path. */}
+        {!IS_MOBILE && (
+          <SettingRow
+            title={t('settings.downloadDir')}
+            description={<span title={settings.downloadDir}>{truncateMiddle(settings.downloadDir, 46)}</span>}
+            control={
+              <Button size="sm" variant="secondary" onClick={() => void pickFolder()}>
+                {t('settings.browse')}
+              </Button>
+            }
+          />
+        )}
         <SettingRow
           title={t('settings.defaultMode')}
           control={
@@ -302,26 +311,30 @@ function PreferencesStep({ settings, update }: { settings: Settings; update: Upd
       </ListGroup>
 
       <ListGroup>
-        <ToggleRow
-          title={t('settings.clipboard')}
-          checked={settings.clipboardMonitoring}
-          onChange={(value) => void update({ clipboardMonitoring: value })}
-        />
-        <ToggleRow
-          title={t('settings.handleTorrentLinks')}
-          checked={settings.handleTorrentLinks}
-          onChange={(value) => void update({ handleTorrentLinks: value })}
-        />
-        <ToggleRow
-          title={t('settings.startWithWindows')}
-          checked={settings.startWithWindows}
-          onChange={(value) => void update({ startWithWindows: value })}
-        />
-        <ToggleRow
-          title={t('settings.closeToTray')}
-          checked={settings.closeToTray}
-          onChange={(value) => void update({ closeToTray: value })}
-        />
+        {!IS_MOBILE && (
+          <>
+            <ToggleRow
+              title={t('settings.clipboard')}
+              checked={settings.clipboardMonitoring}
+              onChange={(value) => void update({ clipboardMonitoring: value })}
+            />
+            <ToggleRow
+              title={t('settings.handleTorrentLinks')}
+              checked={settings.handleTorrentLinks}
+              onChange={(value) => void update({ handleTorrentLinks: value })}
+            />
+            <ToggleRow
+              title={t('settings.startWithWindows')}
+              checked={settings.startWithWindows}
+              onChange={(value) => void update({ startWithWindows: value })}
+            />
+            <ToggleRow
+              title={t('settings.closeToTray')}
+              checked={settings.closeToTray}
+              onChange={(value) => void update({ closeToTray: value })}
+            />
+          </>
+        )}
         <ToggleRow
           title={t('settings.notifications')}
           checked={settings.notificationsEnabled}

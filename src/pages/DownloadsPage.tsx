@@ -15,6 +15,8 @@ import { PageHeader } from '@/components/ui/PageHeader';
 import { TextInput } from '@/components/ui/TextInput';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { useTranslation } from '@/i18n';
+import { cn } from '@/lib/cn';
+import { IS_MOBILE } from '@/lib/platform';
 import * as ipc from '@/services/ipc';
 import { selectActive, useQueueStore } from '@/stores/useQueueStore';
 
@@ -34,7 +36,10 @@ const HANDLERS = {
 };
 
 /** Where a row's text starts: its padding, the 72px thumbnail, the gap. */
-const TEXT_INSET = 104;
+const TEXT_INSET = IS_MOBILE ? 96 : 104;
+
+/** How a removed row leaves; see the same choice in `HistoryList`. */
+const LEAVING = IS_MOBILE ? 'sync' : 'popLayout';
 
 /**
  * Everything the user has downloaded or is downloading: what is running,
@@ -92,7 +97,8 @@ export function DownloadsPage({ onGoHome }: { onGoHome: () => void }) {
         />
       )}
       {(total > 0 || query) && (
-        <div className="w-[240px]">
+        // A phone gives the field the line, ahead of the buttons.
+        <div className={IS_MOBILE ? 'order-first min-w-0 flex-1' : 'w-[240px]'}>
           <TextInput
             value={query}
             onChange={(event) => setQuery(event.target.value)}
@@ -106,7 +112,7 @@ export function DownloadsPage({ onGoHome }: { onGoHome: () => void }) {
   );
 
   return (
-    <div className="mx-auto w-full max-w-[760px] px-6 pb-12">
+    <div className={cn('mx-auto w-full max-w-[760px] pb-12', IS_MOBILE ? 'px-4' : 'px-6')}>
       <PageHeader title={t('downloads.title')} actions={actions} />
 
       {isEmpty && (
@@ -145,7 +151,7 @@ export function DownloadsPage({ onGoHome }: { onGoHome: () => void }) {
           {/* `relative` gives a row that is leaving something to be positioned
               against while the rows under it close the gap. */}
           <ListGroup inset={TEXT_INSET} className="relative">
-            <AnimatePresence initial={false} mode="popLayout">
+            <AnimatePresence initial={false} mode={LEAVING}>
               {rows.map((task) => (
                 <DownloadCard key={task.id} task={task} {...HANDLERS} />
               ))}

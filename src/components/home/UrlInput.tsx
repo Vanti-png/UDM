@@ -16,7 +16,7 @@ interface UrlInputProps {
   onClear: () => void;
   onPaste: () => void;
   /** Choose a `.torrent` file on this computer. */
-  onOpenTorrent: () => void;
+  onOpenTorrent?: () => void;
   analyzing: boolean;
 }
 
@@ -134,7 +134,7 @@ export const UrlInput = forwardRef<UrlInputHandle, UrlInputProps>(function UrlIn
             )}
           </AnimatePresence>
 
-          {value.trim().length === 0 && (
+          {onOpenTorrent && value.trim().length === 0 && (
             <IconButton
               icon={<Magnet size={15} />}
               label={t('torrent.openFile')}

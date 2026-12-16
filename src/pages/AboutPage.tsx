@@ -9,12 +9,13 @@ import { PageHeader } from '@/components/ui/PageHeader';
 import { SettingGroup, SettingRow } from '@/components/ui/SettingRow';
 import { useTranslation } from '@/i18n';
 import { cn } from '@/lib/cn';
+import { IS_MOBILE } from '@/lib/platform';
 import * as ipc from '@/services/ipc';
 import type { DiagnosticsSnapshot, LicenseEntry } from '@/types';
 
 // The sizes a `SettingRow` sets its two lines in, so every row on the page agrees.
-const TITLE_SIZE = 'text-[13.5px]';
-const BODY_SIZE = 'text-[12.5px]';
+const TITLE_SIZE = IS_MOBILE ? 'text-[15px]' : 'text-[13.5px]';
+const BODY_SIZE = IS_MOBILE ? 'text-[13px]' : 'text-[12.5px]';
 
 export function AboutPage() {
   const { t } = useTranslation();
@@ -33,7 +34,7 @@ export function AboutPage() {
   const libraries = licenses.filter((entry) => entry.kind !== 'external-tool');
 
   return (
-    <div className={cn('mx-auto w-full max-w-[720px] pb-12', 'px-6')}>
+    <div className={cn('mx-auto w-full max-w-[720px] pb-12', IS_MOBILE ? 'px-4 pt-4' : 'px-6')}>
       <PageHeader title={t('nav.about')} />
 
       <div className="flex flex-col gap-6">
@@ -41,7 +42,7 @@ export function AboutPage() {
             exists. Releases carry no version number; the build's commit is what
             tells one from the next. */}
         <ListGroup>
-          <div className={cn('flex items-center gap-3.5 px-4', 'py-3.5')}>
+          <div className={cn('flex items-center gap-3.5 px-4', IS_MOBILE ? 'py-4' : 'py-3.5')}>
             <Logo size={40} className="shrink-0" />
             {/* English whatever the interface language, and marked as such so
                 it is read out -- and cased -- as English. */}
@@ -60,7 +61,7 @@ export function AboutPage() {
                 {t('about.privacyTitle')}
               </span>
             }
-            description={t('about.privacyBody')}
+            description={t(IS_MOBILE ? 'about.privacyBodyMobile' : 'about.privacyBody')}
           />
         </ListGroup>
 
@@ -90,7 +91,7 @@ export function AboutPage() {
         {tools.length > 0 && (
           <SettingGroup
             title={t('about.externalTools')}
-            description={t('setup.body')}
+            description={t(IS_MOBILE ? 'setup.bodyMobile' : 'setup.body')}
           >
             {tools.map((entry) => (
               <LicenseRow key={entry.name} entry={entry} />
@@ -115,7 +116,7 @@ function DiagnosticRow({ label, value }: { label: string; value: string }) {
     <div
       className={cn(
         'flex items-baseline justify-between gap-6 px-4',
-        'py-2.5',
+        IS_MOBILE ? 'py-3.5' : 'py-2.5',
       )}
     >
       <span className={cn('shrink-0 text-fg', TITLE_SIZE)}>{label}</span>
@@ -143,7 +144,7 @@ function LicenseRow({ entry }: { entry: LicenseEntry }) {
       className={cn(
         'flex w-full items-center gap-3 px-4 text-left',
         'transition-colors duration-150 ease-out-quint hover:bg-surface-hover active:bg-surface-active',
-        'py-2.5',
+        IS_MOBILE ? 'py-3.5' : 'py-2.5',
       )}
     >
       <span className="min-w-0 flex-1">

@@ -76,7 +76,7 @@ describe('isConvertibleDownload', () => {
   it('takes a video, a sound and a photo by the extension they were saved with', () => {
     for (const path of [
       'C:\\Downloads\\clip.MP4',
-      '/storage/emulated/0/Download/Universal Downloader/song.m4a',
+      '/storage/emulated/0/Download/Universal Download Manager/song.m4a',
       '/home/me/Downloads/photo.jpg',
       '/home/me/Downloads/post.webp',
     ]) {

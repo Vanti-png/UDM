@@ -15,27 +15,24 @@ import { MediaPreviewCard } from '@/components/home/MediaPreviewCard';
 import { PlatformIndicator } from '@/components/home/PlatformIndicator';
 import { TrackList } from '@/components/home/TrackList';
 import { UrlInput, type UrlInputHandle } from '@/components/home/UrlInput';
+import { useLinkAnalysis } from '@/components/home/useLinkAnalysis';
+import { useMediaDownload } from '@/components/home/useMediaDownload';
 import { useToolInstall } from '@/components/home/useToolInstall';
 import { InstallProgress } from '@/components/settings/ToolCard';
 import { Button } from '@/components/ui/Button';
 import { InlineNotice } from '@/components/ui/InlineNotice';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
-import { errorCopy, useTranslation } from '@/i18n';
+import { useTranslation } from '@/i18n';
 import { cn } from '@/lib/cn';
-import {
-  galleryDownloadLabel,
-  pickableItems,
-  pickedOf,
-  pickedPositions,
-} from '@/lib/gallerySelection';
 import { COLLAPSE, FADE, RISE, T, rise } from '@/lib/motion';
+import { IS_MOBILE } from '@/lib/platform';
 import { isTorrentSource, normalizeSource } from '@/lib/torrent';
 import type { SettingsSection } from '@/pages/SettingsPage';
 import * as ipc from '@/services/ipc';
 import { useAnalysisStore } from '@/stores/useAnalysisStore';
 import { offerTorrent } from '@/stores/useNewDownloadStore';
 import { useToolsStore } from '@/stores/useToolsStore';
-import type { AppErrorInfo, DownloadRequest, Settings } from '@/types';
+import type { Settings } from '@/types';
 
 /** The result arrives as one object: the preview and its options together. */
 const READY = rise(10);
@@ -60,7 +57,6 @@ export function HomePage({
   const phase = useAnalysisStore((state) => state.phase);
   const platform = useAnalysisStore((state) => state.platform);
   const metadata = useAnalysisStore((state) => state.metadata);
-  const handoff = useAnalysisStore((state) => state.handoff);
   const error = useAnalysisStore((state) => state.error);
   const options = useAnalysisStore((state) => state.options);
   const clipboardSuggestion = useAnalysisStore((state) => state.clipboardSuggestion);
@@ -68,41 +64,19 @@ export function HomePage({
   const setUrl = useAnalysisStore((state) => state.setUrl);
   const setPlatform = useAnalysisStore((state) => state.setPlatform);
   const setOptions = useAnalysisStore((state) => state.setOptions);
-  const analyze = useAnalysisStore((state) => state.analyze);
   const reset = useAnalysisStore((state) => state.reset);
 
-  const tools = useToolsStore((state) => state.tools);
-  const checkingTools = useToolsStore((state) => state.checking);
+  const { engineReady, engineMissing, held, startAnalysis } = useLinkAnalysis(settings);
   const engineInstall = useToolsStore((state) => state.installing.engine);
   const { install: installEngine, error: engineInstallError } = useToolInstall('engine');
 
-  const [submitting, setSubmitting] = useState(false);
+  // The download itself is the next thing to look at, and going to the screen
+  // that shows it says "added" on its own.
+  const { tracks, picked, setPicked, pickable, pickingItems, panel } = useMediaDownload(() => {
+    reset();
+    onGoToDownloads();
+  });
   const [dragging, setDragging] = useState(false);
-  // Why the last press of Download did not queue anything.
-  const [enqueueError, setEnqueueError] = useState<string | null>(null);
-  useEffect(() => setEnqueueError(null), [metadata]);
-
-  // What will be downloaded of an album's songs or a post's items: all of
-  // them until the list says otherwise.
-  const tracks = metadata?.tracks ?? [];
-  const items = metadata?.items ?? [];
-  const [picked, setPicked] = useState<Set<number>>(new Set());
-  useEffect(() => {
-    const listed = metadata?.tracks.length ? metadata.tracks : (metadata?.items ?? []);
-    setPicked(new Set(listed.map((entry) => entry.position)));
-  }, [metadata]);
-  const isGallery = tracks.length === 0 && items.length > 1;
-  // What this mode can take from it -- see `pickableItems`.
-  const pickable = pickableItems(items, options.mode);
-  const pickingItems = isGallery && pickable.length > 1;
-  const pickedCount = pickedOf(pickable, picked).length;
-
-  const engineReady = tools?.engine.available ?? false;
-  const engineMissing = !engineReady && tools != null && !checkingTools;
-  /** The first discovery pass has not answered yet, either way. */
-  const engineUnknown = tools == null || checkingTools;
-  /** A link submitted before that answer came, waiting for it. */
-  const [heldTarget, setHeldTarget] = useState<string | null>(null);
 
   // Platform detection is a pure function in Rust; debouncing keeps it off the
   // keystroke path without duplicating the host patterns in TypeScript.
@@ -120,63 +94,6 @@ export function HomePage({
       active = false;
     };
   }, [debouncedUrl, setPlatform]);
-
-  const startAnalysis = useCallback(
-    (target: string) => {
-      // A torrent is not analysed: its files are listed in the New download
-      // dialog, and the field is done with it.
-      if (isTorrentSource(target)) {
-        reset();
-        offerTorrent(target);
-        return;
-      }
-      // Discovery runs a subprocess per tool and takes about a second, and
-      // refusing a link during it threw away the paste that prompted it. The
-      // link is kept instead, and analysed the moment the engine reports in.
-      if (engineUnknown) {
-        setHeldTarget(target);
-        return;
-      }
-      setHeldTarget(null);
-      // A missing engine is left to the analysis to report: that is the path
-      // that puts Install on screen, and that retries itself below once the
-      // engine is there.
-      void analyze(target, {
-        mode: settings.defaultMode,
-        quality: settings.defaultQuality,
-        container: settings.defaultContainer,
-        outputDir: null,
-      });
-    },
-    [analyze, engineUnknown, reset, settings.defaultContainer, settings.defaultMode, settings.defaultQuality],
-  );
-
-  // An analysis that failed only because the engine was missing is retried the
-  // moment the engine appears, wherever it was installed from. Otherwise the
-  // error card would keep saying "missing" about a tool that is now there.
-  const wasEngineReady = useRef(engineReady);
-  useEffect(() => {
-    const appeared = engineReady && !wasEngineReady.current;
-    wasEngineReady.current = engineReady;
-    if (!appeared) return;
-
-    // Whatever was submitted while discovery was still running goes first.
-    if (heldTarget) {
-      startAnalysis(heldTarget);
-      return;
-    }
-
-    const current = useAnalysisStore.getState();
-    if (current.phase === 'error' && current.error?.code === 'engineMissing' && current.url.trim()) {
-      startAnalysis(current.url);
-    }
-  }, [engineReady, heldTarget, startAnalysis]);
-
-  // A pass that ends with no engine hands the link to the card that offers to
-  // install one, rather than holding it for something that is not coming.
-  useEffect(() => {
-    if (engineMissing) setHeldTarget(null);
-  }, [engineMissing]);
 
   const clearAll = () => reset();
 
@@ -255,66 +172,6 @@ export function HomePage({
     selected?.forEach(offerTorrent);
   };
 
-  const buildRequest = (): DownloadRequest | null => {
-    if (!metadata) return null;
-    return {
-      url: metadata.canonicalUrl || metadata.url,
-      mode: options.mode,
-      quality: options.quality,
-      videoFormatId: options.advanced ? options.videoFormatId : null,
-      audioFormatId: options.advanced ? options.audioFormatId : null,
-      container: options.container,
-      watermark: options.watermark,
-      outputDir: options.outputDir,
-      title: metadata.title,
-      thumbnailUrl: metadata.thumbnailUrl,
-      platform: metadata.platform,
-      audioLanguage: options.audioLanguage,
-      // A link from the browser extension is fetched the way its page fetched
-      // it, as its analysis was.
-      source: handoff?.source ?? null,
-    };
-  };
-
-  // The plain-language pair from the dictionary, keyed by the error code, with
-  // the backend's English text as the fallback -- here as a single line.
-  const describeError = (info: AppErrorInfo) => {
-    const { title, message } = errorCopy(info);
-    return `${title}. ${message}`;
-  };
-
-  const startDownload = async () => {
-    const request = buildRequest();
-    if (!request) return;
-
-    setSubmitting(true);
-    setEnqueueError(null);
-    try {
-      // A carousel or album becomes one task per item, so each gets its own
-      // progress, retry and history row. Only what is ticked is queued, by
-      // position and in the post's order -- all of them named one by one, so
-      // a post that changed since it was shown is refused, not guessed at.
-      if (tracks.length > 0) await ipc.enqueueGallery(request, [...picked].sort((a, b) => a - b));
-      else if (pickingItems) await ipc.enqueueGallery(request, pickedPositions(pickable, picked));
-      // One item of a gallery has what this mode asks for: that one.
-      else if (isGallery && pickable.length === 1) {
-        await ipc.enqueueGallery(request, [pickable[0]!.position]);
-      }
-      // A single item, or a photo post asked for its sound alone: the post's
-      // own formats carry the soundtrack.
-      else await ipc.enqueueDownload(request);
-
-      // The download itself is the next thing to look at, and going to the
-      // screen that shows it says "added" on its own.
-      reset();
-      onGoToDownloads();
-    } catch (caught) {
-      setEnqueueError(describeError(ipc.toAppError(caught)));
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
   const acceptSuggestion = () => {
     if (!clipboardSuggestion) return;
     setUrl(clipboardSuggestion);
@@ -329,7 +186,9 @@ export function HomePage({
   const errorAction =
     error?.code === 'engineMissing'
       ? { label: t('setup.installNow'), onClick: () => void installEngine() }
-      : error?.code === 'tiktokSignIn'
+      : error?.code === 'networkBlocked' && IS_MOBILE
+        ? { label: t('error.networkBlocked.action'), onClick: () => void ipc.platformOpenAppSettings() }
+        : error?.code === 'tiktokSignIn' && !IS_MOBILE
           ? { label: t('error.tiktokSignIn.action'), onClick: () => onOpenSettings('connection') }
           : undefined;
 
@@ -371,10 +230,12 @@ export function HomePage({
           onSubmit={startAnalysis}
           onClear={clearAll}
           onPaste={pasteFromClipboard}
-          onOpenTorrent={() => void openTorrentFile()}
+          // Android's picker hands back no path the backend could open; a
+          // magnet link can still be pasted.
+          onOpenTorrent={IS_MOBILE ? undefined : () => void openTorrentFile()}
           // A held link is already on its way as far as the user is concerned,
           // so the field says so rather than sitting there looking ignored.
-          analyzing={phase === 'analyzing' || heldTarget !== null}
+          analyzing={phase === 'analyzing' || held}
         />
       </div>
 
@@ -403,6 +264,11 @@ export function HomePage({
         </AnimatePresence>
       </div>
 
+      {IS_MOBILE && phase === 'idle' && engineReady && !url.trim() && (
+        <p className="mt-4 text-center text-[12.5px] leading-relaxed text-fg-faint">
+          {t('input.shareHint')}
+        </p>
+      )}
 
       {engineMissing && (
         <motion.div
@@ -413,7 +279,7 @@ export function HomePage({
         >
           <h3 className="text-[14px] font-semibold text-fg">{t('setup.title')}</h3>
           <p className="mt-1.5 text-[13px] leading-relaxed text-fg-muted">
-            {t('setup.body')}
+            {t(IS_MOBILE ? 'setup.bodyMobile' : 'setup.body')}
           </p>
           {engineInstall ? (
             <InstallProgress progress={engineInstall} className="mt-3" />
@@ -494,22 +360,7 @@ export function HomePage({
                 options={options}
                 onChange={setOptions}
                 defaultDownloadDir={settings.downloadDir}
-                submitting={submitting}
-                onDownload={() => void startDownload()}
-                downloadError={enqueueError}
-                downloadLabel={
-                  tracks.length > 0
-                    ? t('action.downloadCount', { n: picked.size })
-                    : pickingItems
-                      ? galleryDownloadLabel(pickable, picked)
-                      : undefined
-                }
-                nothingPicked={
-                  tracks.length > 0 ? picked.size === 0 : pickingItems && pickedCount === 0
-                }
-                // The line describes the first item, which says nothing about
-                // a pick from a post whose items need not be alike.
-                showPlan={!pickingItems}
+                {...panel}
               />
 
               <button

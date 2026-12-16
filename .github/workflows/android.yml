@@ -1,0 +1,140 @@
+name: Android
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  push:
+    branches: ["android-*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: aarch64, triple: aarch64-linux-android, flavor: arm64, name: arm64 }
+          - { target: armv7, triple: armv7-linux-androideabi, flavor: arm, name: armv7 }
+          - { target: x86_64, triple: x86_64-linux-android, flavor: x86_64, name: x86_64 }
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+          cache: gradle
+
+      - name: Install Rust
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          rustup target add ${{ matrix.triple }}
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+          key: ${{ matrix.target }}
+
+      - run: npm ci
+
+      # An APK signed with another key cannot update an installed copy, so the
+      # real one comes from the repository's secrets. Without them -- a pull
+      # request from a fork, or before they are set -- a key made on the spot
+      # still gives an APK that installs, only not over an earlier one.
+      - name: Signing key
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          store="$RUNNER_TEMP/udm.p12"
+          if [ -n "$KEYSTORE" ]; then
+            echo "$KEYSTORE" | base64 -d > "$store"
+          else
+            echo "::warning::No signing key in the secrets: this APK will not update an installed copy."
+            PASSWORD=throwaway
+            keytool -genkeypair -keystore "$store" -storetype PKCS12 -alias udm \
+              -storepass "$PASSWORD" -keyalg RSA -keysize 2048 -validity 365 -dname "CN=UDM test build"
+          fi
+          {
+            echo "storeFile=$store"
+            echo "storePassword=$PASSWORD"
+            echo "keyAlias=udm"
+            echo "keyPassword=$PASSWORD"
+          } > src-tauri/gen/android/keystore.properties
+
+      - name: Build the APK
+        run: |
+          export NDK_HOME="$(ls -d "$ANDROID_HOME"/ndk/29.* | tail -1)"
+          npx tauri android build --apk --split-per-abi --target ${{ matrix.target }}
+
+      - name: Collect the APK
+        run: |
+          mkdir apk
+          cp src-tauri/gen/android/app/build/outputs/apk/${{ matrix.flavor }}/release/*-release.apk \
+            apk/UniversalDownloader_android_${{ matrix.name }}.apk
+          ls -l apk
+
+      - uses: actions/upload-artifact@v7
+        with:
+          path: apk/UniversalDownloader_android_${{ matrix.name }}.apk
+          archive: false
+          if-no-files-found: error
+          retention-days: 14
+
+  # The share panel is mostly Android's doing -- a see-through window over
+  # another app -- which no test on a desktop can see.
+  share-panel:
+    needs: apk
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: UniversalDownloader_android_x86_64.apk
+          path: apk
+
+      - name: Let the emulator use KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - uses: ReactiveCircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          profile: pixel_6
+          disable-animations: false
+          script: python3 scripts/android/share_panel.py apk/UniversalDownloader_android_x86_64.apk shots
+
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: share-panel
+          path: shots/
+          retention-days: 14
+
+  python:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - run: npm run test:python

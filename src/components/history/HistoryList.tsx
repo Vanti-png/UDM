@@ -14,21 +14,25 @@ import { useTranslation } from '@/i18n';
 import type { TranslationKey } from '@/i18n';
 import { cn } from '@/lib/cn';
 import { PROBLEM_TEXT } from '@/lib/fileProblem';
-import { formatBytes, formatDate } from '@/lib/format';
+import { formatBytes, formatDate, formatDay } from '@/lib/format';
 import { LIST_ITEM } from '@/lib/motion';
+import { IS_MOBILE } from '@/lib/platform';
 import * as ipc from '@/services/ipc';
 import type { AppErrorInfo, HistoryEntry } from '@/types';
 
 /** Where a row's text starts: its padding, the 72px thumbnail, the gap. */
-const TEXT_INSET = 104;
+const TEXT_INSET = IS_MOBILE ? 96 : 104;
 
-const ACTION_SIZE = 'md';
+/** 30px under a pointer, 36px under a fingertip. */
+const ACTION_SIZE = IS_MOBILE ? 'sm' : 'md';
 
 /**
- * How a removed row leaves: lifted out of the flow, so the rows under it glide
- * up while it fades.
+ * How a removed row leaves. The desktop lifts it out of the flow, so the rows
+ * under it glide up while it fades. A phone skips the glide (see the row's
+ * `layout`), and lifted out there the row would fade over the one that jumped
+ * into its place -- so it fades where it stands, and the gap closes after.
  */
-const LEAVING = 'popLayout';
+const LEAVING = IS_MOBILE ? 'sync' : 'popLayout';
 
 /**
  * Queue an entry again. Resolves to the failure, if there was one, so the row
@@ -155,8 +159,11 @@ const HistoryRow = memo(function HistoryRow({
           </span>
         ) : exists ? (
           <span className={LINE}>
+            {/* A phone has room for the day, not for the year and the minute. */}
             <span>
-              {formatDate(entry.createdAt, language)}
+              {IS_MOBILE
+                ? formatDay(entry.createdAt, language)
+                : formatDate(entry.createdAt, language)}
             </span>
             <span>{entry.qualityLabel}</span>
             {entry.container && <span>{entry.container.toUpperCase()}</span>}
@@ -178,7 +185,7 @@ const HistoryRow = memo(function HistoryRow({
   // because the link under the title is a button of its own; see DownloadCard.
   const mainClass = cn(
     'relative flex min-w-0 flex-1 items-center py-2.5 pr-2',
-    'gap-4 pl-4',
+    IS_MOBILE ? 'gap-3 pl-3' : 'gap-4 pl-4',
   );
 
   const redownloadButton = (
@@ -217,8 +224,8 @@ const HistoryRow = memo(function HistoryRow({
   return (
     <motion.article
       // A layout animation measures every row in the list whenever one of them
-      // changes.
-      layout="position"
+      // changes; a phone skips the glide, as the Downloads rows do.
+      layout={IS_MOBILE ? false : 'position'}
       variants={LIST_ITEM}
       initial="initial"
       animate="animate"
@@ -230,7 +237,7 @@ const HistoryRow = memo(function HistoryRow({
           'transition-colors duration-150 ease-out-quint hover:bg-surface-hover has-[[data-open]:active]:bg-surface-active',
       )}
     >
-      <div className={cn('flex items-center', 'pr-3')}>
+      <div className={cn('flex items-center', IS_MOBILE ? 'pr-1.5' : 'pr-3')}>
         <div className={mainClass}>
           {exists && (
             <button
@@ -255,7 +262,9 @@ const HistoryRow = memo(function HistoryRow({
               onClick={file.share}
             />
           )}
-          {exists && (
+          {/* On a phone this only opens the system's Downloads view, and
+              pressing the row already opens the file. */}
+          {exists && !IS_MOBILE && (
             <IconButton
               icon={<FolderOpen size={15} />}
               label={t('downloads.showInFolder')}
@@ -263,7 +272,10 @@ const HistoryRow = memo(function HistoryRow({
               onClick={file.reveal}
             />
           )}
-          {redownloadButton}
+          {/* A phone row has room for two buttons beside a title that can
+              still be read, and a third would leave it a few letters wide: a
+              file that is there is shared, one that is gone is fetched again. */}
+          {(!IS_MOBILE || !exists) && redownloadButton}
           {removeButton}
         </div>
       </div>

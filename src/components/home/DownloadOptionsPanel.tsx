@@ -34,6 +34,7 @@ import {
   watermarkState,
 } from '@/lib/downloadOptions';
 import { formatBytes, truncateMiddle } from '@/lib/format';
+import { IS_MOBILE } from '@/lib/platform';
 import * as ipc from '@/services/ipc';
 import type { DownloadOptions } from '@/stores/useAnalysisStore';
 import { useToolsStore } from '@/stores/useToolsStore';
@@ -55,6 +56,9 @@ interface DownloadOptionsPanelProps {
   /** Whether to say what the button fetches. Off while picking from a gallery:
    *  the line describes the first item, and the items need not be alike. */
   showPlan?: boolean;
+  /** In the phone's share panel: what is being chosen, without the card round
+   *  it, the folder (a phone has only the one) or the choice of streams. */
+  compact?: boolean;
 }
 
 const MODE_ICONS = { video: Video, audio: Music, image: ImageIcon } as const;
@@ -70,6 +74,7 @@ export function DownloadOptionsPanel({
   downloadLabel,
   nothingPicked = false,
   showPlan = true,
+  compact = false,
 }: DownloadOptionsPanelProps) {
   const { t } = useTranslation();
   const [plan, setPlan] = useState<ipc.PlanSummary | null>(null);
@@ -157,7 +162,9 @@ export function DownloadOptionsPanel({
   const outputDir = options.outputDir ?? defaultDownloadDir;
 
   return (
-    <section className="rounded-[var(--radius-card)] border border-card-edge bg-surface p-4">
+    <section
+      className={cn(!compact && 'rounded-[var(--radius-card)] border border-card-edge bg-surface p-4')}
+    >
       {modeOptions.length > 1 && (
         <Segmented
           value={options.mode}
@@ -218,12 +225,12 @@ export function DownloadOptionsPanel({
 
       {/* Labelled and filled like the dropdowns above it, so the panel reads as
           one column of fields rather than fields and a box. */}
-      <div className="mt-3 flex flex-col gap-1.5">
+      <div className={cn('mt-3 flex flex-col gap-1.5', compact && 'hidden')}>
         <span className="text-[12.5px] font-medium text-fg-muted">{t('options.saveTo')}</span>
         <div
           className={cn(
             'flex items-center gap-2 rounded-[var(--radius-control)] bg-fill pl-3 pr-1',
-            'h-9',
+            IS_MOBILE ? 'h-12' : 'h-9',
           )}
         >
           <FolderOpen size={15} className="shrink-0 text-fg-muted" />
@@ -231,19 +238,22 @@ export function DownloadOptionsPanel({
             <span
               className={cn(
                 'min-w-0 flex-1 truncate text-fg',
-                'text-[13.5px]',
+                IS_MOBILE ? 'text-[15px]' : 'text-[13.5px]',
               )}
             >
               {truncateMiddle(outputDir, 46)}
             </span>
           </Tooltip>
-          <button
-            type="button"
-            onClick={pickFolder}
-            className="pressable h-7 shrink-0 rounded-[7px] px-2 text-[12.5px] font-medium text-accent hover:bg-accent-soft"
-          >
-            {t('options.change')}
-          </button>
+          {/* Android has no folder picker that yields a writable path. */}
+          {!IS_MOBILE && (
+            <button
+              type="button"
+              onClick={pickFolder}
+              className="pressable h-7 shrink-0 rounded-[7px] px-2 text-[12.5px] font-medium text-accent hover:bg-accent-soft"
+            >
+              {t('options.change')}
+            </button>
+          )}
         </div>
       </div>
 
@@ -251,7 +261,10 @@ export function DownloadOptionsPanel({
         type="button"
         onClick={() => onChange({ advanced: !options.advanced })}
         aria-expanded={options.advanced}
-        className="pressable -ml-1.5 mt-3 flex items-center gap-1.5 rounded-md px-1.5 py-1 text-[12.5px] font-medium text-fg-muted hover:text-fg"
+        className={cn(
+          'pressable -ml-1.5 mt-3 items-center gap-1.5 rounded-md px-1.5 py-1 text-[12.5px] font-medium text-fg-muted hover:text-fg',
+          compact ? 'hidden' : 'flex',
+        )}
       >
         <Sliders size={13} />
         {options.advanced ? t('options.advancedHide') : t('options.advanced')}
