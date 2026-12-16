@@ -80,6 +80,8 @@ jobs:
             keytool -genkeypair -keystore "$store" -storetype PKCS12 -alias udm \
               -storepass "$PASSWORD" -keyalg RSA -keysize 2048 -validity 365 -dname "CN=UDM test build"
           fi
+          # Here rather than at the end of the build, minutes later.
+          keytool -list -keystore "$store" -storepass "$PASSWORD" -alias udm > /dev/null
           {
             echo "storeFile=$store"
             echo "storePassword=$PASSWORD"
