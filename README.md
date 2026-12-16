@@ -29,9 +29,17 @@ the same kind of installer. See [Publishing a release](#publishing-a-release).
 
 ### Android
 
-Android 7.0 or newer. Every run of the [Android workflow](https://github.com/Vanti-png/UDM/actions/workflows/android.yml)
-leaves three APKs; a phone from the last several years wants the `arm64` one.
-Open it on the phone and allow installs from that source when Android asks.
+Android 7.0 or newer. Open the APK on the phone and allow installs from that
+source when Android asks.
+
+- [`UniversalDownloader_android_arm64.apk`](https://github.com/Vanti-png/UDM/releases/download/latest/UniversalDownloader_android_arm64.apk)
+  is for practically every phone from the last several years.
+- [`UniversalDownloader_android_armv7.apk`](https://github.com/Vanti-png/UDM/releases/download/latest/UniversalDownloader_android_armv7.apk)
+  is for older 32-bit phones.
+- [`UniversalDownloader_android_x86_64.apk`](https://github.com/Vanti-png/UDM/releases/download/latest/UniversalDownloader_android_x86_64.apk)
+  is for emulators and x86 Chromebooks.
+
+The app looks for a newer release when it is opened and offers to install it.
 
 To download from another app, press **Share** there and pick **UDM**. A panel
 opens over that app, not in its place: choose the quality, press Download, and
@@ -329,11 +337,12 @@ node --test scripts/extension/   # the browser extension's tests
 `.github/workflows/android.yml` builds the APKs on GitHub for every pull
 request and every push to an `android-*` branch, and then shares a link to the
 app on an emulator (`scripts/android/share_panel.py`); the screenshots are kept
-with the run. They are signed with the key in the repository's
+with the run. The **Release** workflow, run by hand from `main`, builds them the
+same way and uploads them beside the Windows installers. They are signed with the key in the repository's
 `ANDROID_KEYSTORE_BASE64` and `ANDROID_KEYSTORE_PASSWORD` secrets: a PKCS #12
 file with the alias `udm`. Keep a copy of it, since an APK signed with another
 key cannot update an installed one. Without the secrets each build is signed
-with a key of its own.
+with a key of its own, and a release is refused.
 
 To build on your own machine, `npm run android:build` needs JDK 17, the Android
 SDK with NDK r29 and the Rust targets `aarch64-linux-android`,
