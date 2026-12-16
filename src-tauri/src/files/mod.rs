@@ -6,8 +6,8 @@
 //! through would let the page start any program on the disk, since the shell
 //! "opens" a program by running it. So a file is checked here first: that it is
 //! named by a full path, that it is still there (which has a code of its own,
-//! `fileMissing`), and, before it is opened, that it is a kind of file this app
-//! writes. Only then is it handed to the system. Sharing only copies the file,
+//! `fileMissing`), and, before it is opened, that it is a kind of file that runs
+//! nothing. Only then is it handed to the system. Sharing only copies the file,
 //! so any kind may be shared, except the app's own data.
 //!
 //! Why a list of kinds rather than "only the paths the app recorded": those
@@ -19,22 +19,30 @@
 //! list of what may be opened fails closed: a trailing dot, no extension at all
 //! or a type nobody thought of all come out as something not on it.
 //!
+//! A download can be any kind of file, a program included, and its row opens it
+//! too. What is not on the list is opened only if it is a download the app
+//! recorded, and only once the user says yes in a window of the system's, which
+//! the page can neither draw nor answer.
+//!
 //! The opener's Rust functions are not held to the webview's scope. That is
 //! what lets this module use them, and why nothing but this module should.
 
 use std::io;
 use std::path::{Path, PathBuf};
 
-use tauri::AppHandle;
+use tauri::{AppHandle, Manager};
+use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 
+use crate::commands::AppState;
 use crate::error::{AppError, AppResult};
 
-/// Every kind of file this app writes: the containers a download, a conversion
-/// or an export ends in, and the pictures a gallery saves. A download keeps the
+/// The kinds of file that open without a question: the containers a download, a
+/// conversion or an export ends in, the pictures a gallery saves, and the
+/// archives and documents a plain download often is. A download keeps the
 /// extension yt-dlp reported for its stream, so the list is generous. Nothing
-/// on it runs anything; a name that is not on it (a program, a script, a
-/// shortcut, no extension at all, yt-dlp's `unknown_video` or `bin`) is not
-/// opened from a row -- its folder still is.
+/// on it runs anything, which is why documents that can carry macros are not on
+/// it. A name that is not (a program, a script, a shortcut, no extension at
+/// all, yt-dlp's `unknown_video` or `bin`) is asked about first.
 ///
 /// A name like `x.exe:clip.mp4` has the extension `mp4` too. That is an
 /// alternate stream of a file, not a program, and the shell picks what opens
@@ -49,6 +57,11 @@ const OPENABLE: &[&str] = &[
     // pictures
     "jpg", "jpeg", "jfif", "png", "webp", "gif", "avif", "bmp", "tif", "tiff", "heic", "heif",
     "jxl", "ico", "tga", "jp2",
+    // archives
+    "zip", "rar", "7z", "tar", "gz", "tgz", "bz2", "xz", "zst",
+    // documents
+    "pdf", "epub", "txt", "md", "csv", "json", "srt", "vtt", "docx", "xlsx", "pptx", "odt", "ods",
+    "odp",
 ];
 
 /// What ShellExecuteEx reports when the user closed "How do you want to open
@@ -99,37 +112,87 @@ fn gone(err: &io::Error) -> bool {
         || (cfg!(windows) && matches!(err.raw_os_error(), Some(15 | 21 | 53 | 67)))
 }
 
-/// Whether this is a kind of file the app writes (see `OPENABLE`).
-fn openable(path: &Path) -> AppResult<()> {
-    let ext = path
-        .extension()
+/// Whether this is a kind of file that runs nothing (see `OPENABLE`).
+fn openable(path: &Path) -> bool {
+    path.extension()
         .and_then(|ext| ext.to_str())
-        .map(str::to_ascii_lowercase);
-    match ext {
-        Some(ext) if OPENABLE.contains(&ext.as_str()) => Ok(()),
-        _ => Err(AppError::Other(format!(
-            "{} is not a kind of file this app opens",
-            path.display()
-        ))),
-    }
+        .is_some_and(|ext| OPENABLE.contains(&ext.to_ascii_lowercase().as_str()))
 }
 
-/// Both checks, for what is about to be handed to another program. A folder
-/// opens in a folder window and runs nothing -- unless its name ends in an id
-/// in braces, which the shell opens as the object the id stands for.
-fn handable(raw: &str) -> AppResult<PathBuf> {
+/// What may be handed to the system, and on what terms.
+#[derive(Debug, PartialEq)]
+enum Opening {
+    Now(PathBuf),
+    /// It may be a program: only if the user says so.
+    AfterAsking(PathBuf),
+}
+
+/// Both checks, for what is about to be handed to another program. `recorded`
+/// says whether a path, spelled exactly so, is a download of the app's. A
+/// folder opens in a folder window and runs nothing -- unless its name ends in
+/// an id in braces, which the shell opens as the object the id stands for.
+fn handable(raw: &str, recorded: impl FnOnce(&str) -> AppResult<bool>) -> AppResult<Opening> {
     let file = checked_item(raw)?;
     if file.is_dir() {
         return match file.to_string_lossy().contains('{') {
-            false => Ok(file),
+            false => Ok(Opening::Now(file)),
             true => Err(AppError::Other(format!(
                 "{} is not a folder this app opens",
                 file.display()
             ))),
         };
     }
-    openable(&file)?;
-    Ok(file)
+    if openable(&file) {
+        Ok(Opening::Now(file))
+    } else if recorded(raw)? {
+        Ok(Opening::AfterAsking(file))
+    } else {
+        Err(AppError::Other(format!(
+            "{} is neither a kind of file this app opens nor one of its downloads",
+            file.display()
+        )))
+    }
+}
+
+/// Whether a download ended up at `path`. The history can be cleared while the
+/// finished row is still in the list, so both are looked in.
+fn downloaded(state: &AppState, path: &str) -> AppResult<bool> {
+    let listed = state
+        .queue
+        .list()
+        .iter()
+        .any(|task| task.output_path.as_deref() == Some(path));
+    Ok(listed || state.db.history_has_file(path)?)
+}
+
+/// Ask, in a window of the system's, whether to open what may be a program.
+/// Waits for the answer, so never on the main thread.
+fn allowed_to_run(app: &AppHandle, file: &Path, language: &str) -> bool {
+    let name = file.file_name().unwrap_or_default().to_string_lossy();
+    let (title, text, yes, no) = match language {
+        "tr" => (
+            "Bu dosya açılsın mı?",
+            "Bu tür dosyalar bilgisayarında program çalıştırabilir. Yalnızca kaynağına güveniyorsan aç.",
+            "Aç",
+            "Vazgeç",
+        ),
+        _ => (
+            "Open this file?",
+            "Files of this kind can run programs on your computer. Open it only if you trust where it came from.",
+            "Open",
+            "Cancel",
+        ),
+    };
+    let mut question = app
+        .dialog()
+        .message(format!("{name}\n\n{text}"))
+        .title(title)
+        .kind(MessageDialogKind::Warning)
+        .buttons(MessageDialogButtons::OkCancelCustom(yes.into(), no.into()));
+    if let Some(window) = app.get_webview_window("main") {
+        question = question.parent(&window);
+    }
+    question.blocking_show()
 }
 
 /// For sharing: any kind of file, since a copy runs nothing, but never one of
@@ -165,11 +228,20 @@ async fn on_worker<T: Send + 'static>(
         .map_err(|err| AppError::Other(format!("the file could not be looked at: {err}")))?
 }
 
-/// Open a finished file in the app the system has for its type.
+/// Open a finished file in the app the system has for its type, or, once the
+/// user agrees, run it if it is a program. Saying no is not a failure.
 pub async fn open(app: AppHandle, raw: String) -> AppResult<()> {
-    let _ = app;
     on_worker(move || {
-        let file = handable(&raw)?;
+        let state = app.state::<AppState>();
+        let file = match handable(&raw, |path| downloaded(&state, path))? {
+            Opening::Now(file) => file,
+            Opening::AfterAsking(file) => {
+                if !allowed_to_run(&app, &file, &state.settings().language) {
+                    return Ok(());
+                }
+                file
+            }
+        };
         // ShellExecute's documentation asks for COM on the calling thread:
         // what opens the file may be a shell extension or a Store app.
         #[cfg(windows)]
@@ -361,6 +433,10 @@ mod tests {
         path.to_string_lossy().into_owned()
     }
 
+    fn nothing_recorded(_: &str) -> AppResult<bool> {
+        Ok(false)
+    }
+
     #[test]
     fn a_file_that_is_gone_is_missing_not_failed() {
         let dir = scratch("gone");
@@ -391,11 +467,11 @@ mod tests {
     #[test]
     fn a_folder_is_opened_unless_its_name_is_a_shell_object() {
         let dir = scratch("open-folder");
-        assert!(handable(&text(&dir)).is_ok());
+        assert!(handable(&text(&dir), nothing_recorded).is_ok());
         assert!(shareable(&text(&dir)).is_err());
         let object = dir.join("x.{ED7BA470-8E54-465E-825C-99712043E01C}");
         std::fs::create_dir_all(&object).unwrap();
-        assert!(handable(&text(&object)).is_err());
+        assert!(handable(&text(&object), |_| Ok(true)).is_err());
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -420,8 +496,32 @@ mod tests {
         let clip = dir.join("clip.mp4");
         std::fs::write(&clip, b"x").unwrap();
         let file = checked_file(&text(&clip)).unwrap();
-        assert!(openable(&file).is_ok());
-        assert!(handable(&format!("  {}  ", text(&clip))).is_ok());
+        assert!(openable(&file));
+        let opening = handable(&format!("  {}  ", text(&clip)), nothing_recorded).unwrap();
+        assert_eq!(opening, Opening::Now(file));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn archives_and_documents_open_without_a_question() {
+        for name in ["scrcpy-win64-v5.0.1.zip", "x.rar", "x.7z", "x.tar.gz", "x.pdf", "x.docx"] {
+            assert!(openable(Path::new(name)), "{name}");
+        }
+    }
+
+    #[test]
+    fn a_program_is_opened_only_if_it_was_downloaded_and_only_after_asking() {
+        let dir = scratch("program");
+        for name in ["setup.exe", "setup.msi", "run.bat", "noext"] {
+            let file = dir.join(name);
+            std::fs::write(&file, b"x").unwrap();
+            let raw = text(&file);
+            assert!(handable(&raw, nothing_recorded).is_err(), "{name}");
+            let opening = handable(&raw, |path| Ok(path == raw)).unwrap();
+            assert_eq!(opening, Opening::AfterAsking(file), "{name}");
+        }
+        let gone = handable(&text(&dir.join("gone.exe")), |_| Ok(true)).unwrap_err();
+        assert_eq!(gone.code(), "fileMissing");
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -442,20 +542,19 @@ mod tests {
                     .map(|format| crate::converter::extension_for(&format.id).to_string()),
             );
         for ext in written {
-            assert!(openable(Path::new(&format!("x.{ext}"))).is_ok(), "{ext}");
+            assert!(openable(Path::new(&format!("x.{ext}"))), "{ext}");
         }
     }
 
     #[test]
-    fn programs_scripts_and_shortcuts_are_not_opened() {
+    fn programs_scripts_and_shortcuts_are_never_opened_unasked() {
         let names = [
             "setup.exe", "run.bat", "run.cmd", "x.com", "x.scr", "x.lnk", "x.url", "x.hta", "x.js",
             "x.vbs", "x.ps1", "x.msi", "x.reg", "x.cpl", "x.jar", "x.py", "x.apk", "x.html",
-            "x.svg", "noext", "x.bin", "x.unknown_video", "x.mp4.exe", "x.",
+            "x.svg", "x.docm", "x.iso", "noext", "x.bin", "x.unknown_video", "x.mp4.exe", "x.",
         ];
         for name in names {
-            let err = openable(Path::new(name)).unwrap_err();
-            assert_ne!(err.code(), "fileMissing", "{name}");
+            assert!(!openable(Path::new(name)), "{name}");
         }
     }
 
@@ -494,8 +593,8 @@ mod tests {
 
     #[test]
     fn extension_case_does_not_matter() {
-        assert!(openable(Path::new("CLIP.MP4")).is_ok());
-        assert!(openable(Path::new("Photo.JPG")).is_ok());
+        assert!(openable(Path::new("CLIP.MP4")));
+        assert!(openable(Path::new("Photo.JPG")));
     }
 
     #[cfg(windows)]
@@ -505,8 +604,8 @@ mod tests {
         std::fs::write(dir.join("evil.exe"), b"").unwrap();
         let file = checked_file(&format!(r"{}\evil.exe.", dir.display())).unwrap();
         assert_eq!(file.extension().and_then(|ext| ext.to_str()), Some("exe"));
-        assert!(openable(&file).is_err());
-        assert!(handable(&format!(r"{}\evil.exe. ", dir.display())).is_err());
+        assert!(!openable(&file));
+        assert!(handable(&format!(r"{}\evil.exe. ", dir.display()), nothing_recorded).is_err());
         let _ = std::fs::remove_dir_all(&dir);
     }
 

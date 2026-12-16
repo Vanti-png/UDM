@@ -206,6 +206,19 @@ impl Database {
         Ok(count as u32)
     }
 
+    /// Whether any entry's file was saved at exactly this path.
+    pub fn history_has_file(&self, file_path: &str) -> AppResult<bool> {
+        let conn = self.lock()?;
+        let found: Option<i64> = conn
+            .query_row(
+                "SELECT 1 FROM downloads WHERE file_path = ?1 LIMIT 1",
+                params![file_path],
+                |row| row.get(0),
+            )
+            .optional()?;
+        Ok(found.is_some())
+    }
+
     pub fn history_delete(&self, id: i64) -> AppResult<()> {
         let conn = self.lock()?;
         conn.execute("DELETE FROM downloads WHERE id = ?1", params![id])?;
@@ -575,6 +588,18 @@ mod tests {
         assert_eq!(db.history_clear(None).unwrap(), 1);
         assert_eq!(std::fs::read(&clip).unwrap(), b"video");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn only_a_recorded_path_is_a_file_of_the_history() {
+        let db = Database::open(Path::new(":memory:")).unwrap();
+        db.history_insert(&entry(1, r"C:\Downloads\setup.exe")).unwrap();
+        assert!(db.history_has_file(r"C:\Downloads\setup.exe").unwrap());
+        assert!(!db.history_has_file(r"C:\Downloads\other.exe").unwrap());
+        assert!(!db.history_has_file(r"C:\Downloads\%").unwrap());
+
+        db.history_clear(None).unwrap();
+        assert!(!db.history_has_file(r"C:\Downloads\setup.exe").unwrap());
     }
 
     #[test]
