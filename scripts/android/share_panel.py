@@ -129,7 +129,11 @@ def panel_up(when: str) -> None:
 
 
 try:
+    # A machine this slow has Android ask whether to close an app that is only
+    # starting, in a dialog over everything looked at here.
+    shell("settings put global hide_error_dialogs 1")
     adb("install", "-r", apk)
+    time.sleep(30)  # what the system does after its first start
     adb("logcat", "-c")
     # Written as it happens, so that it is there however the run ends.
     log_file = open(out / "logcat.txt", "wb")
@@ -141,7 +145,7 @@ try:
     share(f"Look at this {LINK}")
     time.sleep(0.7)
     shot("cold-start")
-    setup = wait_for("Install now", seconds=60)
+    setup = wait_for("Install now", seconds=90)
     shot("first-share")
     expect(setup is not None, "a first share offers the one-time setup")
     panel_up("first share")

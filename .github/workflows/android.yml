@@ -133,7 +133,11 @@ jobs:
         with:
           api-level: 34
           arch: x86_64
-          target: google_apis
+          # Without Google's apps, which all start at once on a fresh image and
+          # leave too little of the machine for the app being tried.
+          target: default
+          cores: 4
+          ram-size: 4096M
           profile: pixel_6
           disable-animations: false
           script: python3 scripts/android/share_panel.py apk/UniversalDownloader_android_x86_64.apk shots
