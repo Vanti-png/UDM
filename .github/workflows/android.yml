@@ -140,6 +140,9 @@ jobs:
           ram-size: 4096M
           profile: pixel_6
           disable-animations: false
+          # With the default renderer the whole emulator stopped answering when
+          # the app went from its panel back to its whole window.
+          emulator-options: -no-window -gpu swangle_indirect -no-snapshot -noaudio -no-boot-anim
           script: python3 scripts/android/share_panel.py apk/UniversalDownloader_android_x86_64.apk shots
 
       - if: always()

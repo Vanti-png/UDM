@@ -87,6 +87,7 @@ class SheetWindow(private val activity: MainActivity) {
 
     /** The whole app again, in the same window. */
     fun expand() {
+        closeWhenAnswered = false
         if (!isOpen) return
         isOpen = false
         leaving = false
@@ -155,10 +156,16 @@ class SheetWindow(private val activity: MainActivity) {
 
     fun onPermissionAnswered() {
         asking = false
-        if (closeWhenAnswered) {
-            closeWhenAnswered = false
-            close()
-        }
+        if (!closeWhenAnswered) return
+        // Opening the app from the launcher takes the dialog down as well, which
+        // counts as an answer: the panel is let go of by then, and closing it
+        // would send the app that was just opened away again.
+        activity.window.decorView.postDelayed({
+            if (closeWhenAnswered) {
+                closeWhenAnswered = false
+                close()
+            }
+        }, ANSWER_SETTLES_MS)
     }
 
     /**
@@ -296,6 +303,7 @@ class SheetWindow(private val activity: MainActivity) {
     private companion object {
         const val WARM_WAIT_MS = 350L
         const val REVEAL_BY_MS = 600L
+        const val ANSWER_SETTLES_MS = 150L
     }
 
     /** `window.UdShell`: what the page has to know before it first draws. */

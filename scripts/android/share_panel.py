@@ -162,7 +162,7 @@ try:
     if matches:
         matches = [node for node in nodes() if node.get("text", "").strip() == "Download"]
         tap(matches[-1])
-    allow = wait_for("Allow", seconds=6)
+    allow = wait_for("Allow", "ALLOW", seconds=15)
     shot("queued")
     expect(allow is not None, "notifications are asked for while the panel is up")
     if allow is not None:
